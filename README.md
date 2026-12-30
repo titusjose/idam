@@ -149,7 +149,8 @@ The last one was measured with a window whose picture could not be captured, so 
 `docs/` holds the home page, the user guide and the FAQ. GitHub Actions (`.github/workflows/`) do three things:
 
 - every push: build the app and run the tests on made-up folders;
-- a tag such as `v0.4.0`: also make a release with the portable zip (`idam-VERSION-portable-x64.zip`: the exe and the license), its SHA-256 and the changelog entry;
+- a tag such as `v0.4.0`: also make a release with the portable zip (`idam-VERSION-portable-x64.zip`: the exe and the license), its SHA-256 and the changelog entry
+  (if GitHub missed the tag, the next push to `main` does it);
 - a push to `main`: take new pictures of the app and publish the pages.
 
 For a new repository, once: `node tools/address.js OWNER/REPO`, build, commit, and choose **GitHub Actions** as the source

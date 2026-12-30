@@ -58,7 +58,7 @@ Options for tests: `--practice FOLDER`, `--no-open` (opens nothing outside the a
 `click:X,Y` in `shot.ps1` counts from below the title bar, while the pictures include it (30 points).
 
 GitHub runs all but `test-leak` (its figures need a person) and `test-open` (opens Explorer and Settings); `test-window` only warns there.
-GitHub's machine runs everything as administrator, so what depends on *not* being one is only tested on a normal computer.
+GitHub's machine has no `unzip`, starts with a 1024 x 768 screen and its disk ignores `compact /exe`. It runs everything as administrator, so what depends on *not* being one is only tested on a normal computer.
 
 ## Pages, logo, addresses
 
