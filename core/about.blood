@@ -7,7 +7,7 @@ pub const VERSION: str = "0.4.0"
 pub const MAKER: str = "TITUSLabs"
 pub const COPYRIGHT: str = "Copyright (c) 2026 TITUSLabs"
 /// The home page; About opens it, and nothing else on the web. tools/address.js changes it here, in the README and in docs/.
-pub const HOME: str = "https://example.com/idam"
+pub const HOME: str = "https://titusjose.github.io/idam/"
 /// The logo in blocks: M in Malayalam blue, E the letters i d a m, F the free end of the bar.
 /// tools/icon.js draws the pictures from the same rows.
 pub fn logo() -> Vec<str> {

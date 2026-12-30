@@ -7,7 +7,7 @@ what is safe to clear. About 600 KB.
 
 **Portable**: download the zip, unzip it anywhere, open `idam.exe`. Nothing to install, and it leaves no settings behind.
 
-[Home page](https://example.com/idam) | [User guide](docs/guide.html) | [FAQ](docs/faq.html) | [Download the portable zip](https://example.com/idam-source/releases/latest)
+[Home page](https://titusjose.github.io/idam/) | [User guide](docs/guide.html) | [FAQ](docs/faq.html) | [Download the portable zip](https://github.com/titusjose/idam/releases/latest)
 
 > I clear disk space on my Windows laptop regularly, and I wanted to try the Blood language on a real app. So I built
 > Idam: a nano utility that does this one job, with no bloat.
