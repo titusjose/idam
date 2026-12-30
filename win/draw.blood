@@ -29,12 +29,14 @@ const SRCCOPY: u32 = 0x00CC0020
 
 /// The fonts, made once for each screen scale.
 pub struct Painter { fonts: Vec<u64> }
-fn face(ui: f64, f: core.Face, weight: i32, name: str) -> u64 needs { Draw } { Draw.font(-(f.size() * ui + 0.5).floor().to_i32(), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, walk.ended(core.wide(name))) }
+/// Text is asked for with ClearType's natural widths (6), so that letters stand where the font wants them;
+/// its three colours are mixed to one grey below. Big letters and signs need smooth edges on all sides (4).
+fn face(ui: f64, f: core.Face, weight: i32, name: str) -> u64 needs { Draw } { Draw.font(-(f.size() * ui + 0.5).floor().to_i32(), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, if f.size() < 20.0 && !(f is .Icon | .Tiny) { 6 } else { 4 }, 0, walk.ended(core.wide(name))) }
 pub fn Painter.new(ui: f64) -> Painter needs { Draw } {
-    Painter { fonts: [face(ui, .Small, 400, "Segoe UI Variable Small"), face(ui, .Body, 400, "Segoe UI Variable Text"), face(ui, .Strong, 600, "Segoe UI Variable Text"), face(ui, .Big, 600, "Segoe UI Variable Display"), face(ui, .Icon, 400, "Segoe Fluent Icons"), face(ui, .Tiny, 400, "Segoe Fluent Icons")] }
+    Painter { fonts: [face(ui, .Small, 400, "Segoe UI Variable Small"), face(ui, .Body, 400, "Segoe UI Variable Text"), face(ui, .Strong, 600, "Segoe UI Variable Text Semibold"), face(ui, .Title, 600, "Segoe UI Variable Display Semib"), face(ui, .Big, 600, "Segoe UI Variable Display Semib"), face(ui, .Icon, 400, "Segoe Fluent Icons"), face(ui, .Sign, 400, "Segoe Fluent Icons"), face(ui, .Tiny, 400, "Segoe Fluent Icons")] }
 }
 pub fn Painter.drop(p: Painter) needs { Draw } { for f in p.fonts { let _ = Draw.drop(f) } }
-fn font_of(f: core.Face) -> u64 { match f { .Small => 0, .Body => 1, .Strong => 2, .Big => 3, .Icon => 4, .Tiny => 5 } }
+fn font_of(f: core.Face) -> u64 { match f { .Small => 0, .Body => 1, .Strong => 2, .Title => 3, .Big => 4, .Icon => 5, .Sign => 6, .Tiny => 7 } }
 /// How wide the first 256 characters of the body text are, in points.
 pub fn Painter.widths(p: Painter, ui: f64) -> Vec<f64> needs { Draw } {
     let dc = Draw.like(0)
@@ -129,10 +131,14 @@ pub fn Painter.paint(p: Painter, dc: u64, s: core.Scene, w: i32, h: i32, back: u
         while top < h && bits != 0 {
             let rows = std.num.min(h - top, ROWS)
             for i in 0..n { px[i] = back }
-            for q in s.shapes { shape(mut px, w.to_i64(), top.to_i64(), rows.to_i64(), q) }
+            let split = s.shapes_low ?? s.shapes.len()
+            for layer in 0..(if s.shapes_low is .None { 1u64 } else { 2 }) {
+            let words = if s.shapes_low is .None { 0..s.words.len() } else if layer == 0 { 0..s.words_low } else { s.words_low..s.words.len() }
+            for q in (if layer == 0 { 0..split } else { split..s.shapes.len() }) { shape(mut px, w.to_i64(), top.to_i64(), rows.to_i64(), s.shapes[q]) }
             let any = false
             let _ = Draw.fill(mem, 0, 0, w, ROWS, 0x42)          // BLACKNESS
-            for t in s.words {
+            for k in words {
+                let t = s.words[k]
                 let y0 = std.num.max(t.at.y0, t.top).to_i32()
                 let y1 = std.num.min(t.at.y1, t.end).to_i32()
                 if y1 <= top || y0 >= top + rows || t.text.is_empty() { continue }
@@ -148,7 +154,8 @@ pub fn Painter.paint(p: Painter, dc: u64, s: core.Scene, w: i32, h: i32, back: u
             if any {
                 let _ = Draw.flush()
                 Draw.out(mut ink, bits, n * 4)
-                for t in s.words {
+                for k in words {
+                let t = s.words[k]
                     let y0 = std.num.max(std.num.max(t.at.y0, t.top).to_i32(), top)
                     let y1 = std.num.min(std.num.min(t.at.y1, t.end).to_i32(), top + rows)
                     let x0 = std.num.max(t.at.x0.to_i32(), 0)
@@ -157,11 +164,14 @@ pub fn Painter.paint(p: Painter, dc: u64, s: core.Scene, w: i32, h: i32, back: u
                         let line = ((y - top) * w).to_u64()
                         for x in x0..x1 {
                             let i = line + x.to_u64()
-                            let c = ink[i] >> 8 & 0xFF
+                            let v = ink[i]
+                            if v & 0xFFFFFF == 0 { continue }
+                            let c = ((v & 0xFF) + (v >> 8 & 0xFF) + (v >> 16 & 0xFF)) / 3
                             if c != 0 { let k = times(t.ink, c); px[i] = over(px[i], k, 255 - (k >> 24)) }
                         }
                     }
                 }
+            }
             }
             Draw.back(bits, px, n * 4)
             let _ = Draw.blit(page, 0, top, w, rows, mem, 0, 0, SRCCOPY)

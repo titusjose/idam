@@ -1,6 +1,6 @@
 # Makes a folder with links, hard links, a locked folder and odd files, scans it, compares with what is
 # known, and removes it again. Only touches its own new folder.
-param([string]$Scan = 'D:\Tools\blood-out\disk-space\scan.exe', [string]$Under = 'D:\Tools\tmp')
+param([string]$Scan = 'D:\Tools\blood-out\disk-space-dev\scan.exe', [string]$Under = 'D:\Tools\tmp')
 $ErrorActionPreference = 'Stop'
 $base = Join-Path $Under ('disk-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $in = "$base\in"; $out = "$base\out"; $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $script:bad = 0; function Check($what, $ok) { if ($ok) { "ok    $what" } else { "WRONG $what"; $script:bad++ } }

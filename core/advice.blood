@@ -1,71 +1,140 @@
-/// What can be cleared, whether that is safe, and how. Only words: nothing here or elsewhere in this
-/// program deletes or moves anything.
+/// What can be cleared, whether that is safe, and how: the words, and the exact places a button may
+/// touch. The work itself is in tidy/.
 namespace core
 
 @derive(Copy, Eq) pub enum Care { Safe, Check, Careful }
-/// `upto`: the size shown is the most it can free. `open`: a folder, or a page of Windows' Settings.
-pub struct Step { title: str, size: u64, upto: bool, care: Care, what: str, safe: str, how: Vec<str>, where_: Vec<Vec<u16>>, open: Vec<u16>, page: bool }
+/// What a button does. `Folders`: removes known contents of known folders. `Bin`: empties the Recycle
+/// Bin of the drive. `Sleep`: switches hibernation off.
+@derive(Copy, Eq) pub enum How { Folders, Bin, Sleep }
+/// One folder found by the scan. `only`: names directly inside that may go, * and ? stand for anything.
+/// `admin`: `nth` place of its rule, only for an administrator. `leave`: why nothing here is touched.
+pub struct Place { path: Vec<u16>, only: Vec<str>, admin: bool, keep: bool, nth: u64, leave: str }
+/// `old`: only what nothing has touched for a week. `root`: the drive, or the made-up one of a test.
+pub struct Job { how: How, rule: u64, root: Vec<u16>, places: Vec<Place>, old: bool }
+/// `upto`: the size shown is the most it can free. `open`: a folder, a page of Windows' Settings, or a
+/// window of Windows. `verb`: the words on the button that acts; `why`: the reason when there is none.
+pub struct Step { title: str, icon: u16, size: u64, upto: bool, care: Care, what: str, safe: str, how: Vec<str>, where_: Vec<Vec<u16>>, open: Vec<u16>, open_text: str, verb: str = "", why: str = "", job: Option<Job> = .None }
 
-struct Rule { title: str, places: Vec<str>, care: Care, what: str, safe: str, how: Vec<str>, page: str = "", upto: bool = false }
+struct P { at: str, only: Vec<str>, admin: bool = false, keep: bool = false, leave: str = "" }
+fn whole(at: str) -> P { P { at: at.clone(), only: ["*"] } }
+fn part(at: str, only: Vec<str>) -> P { P { at: at.clone(), only: only.clone() } }
+fn stays(at: str, leave: str) -> P { P { at: at.clone(), only: [], leave: leave.clone() } }
+struct Rule { title: str, icon: u16, places: Vec<P>, care: Care, what: str, safe: str, how: Vec<str> = [], page: str = "", upto: bool = false, verb: str = "Clear...", why: str = "", act: How = How.Folders, old: bool = false }
 const STORAGE: str = "ms-settings:storagesense"
+const BOX: u16 = 0xE7B8
+const ONLY_SETTINGS: str = "only Windows knows which of these files it still needs, and Settings removes just the finished ones."
 
 /// Places start with \ when they are fixed to the top of the drive, otherwise they are looked for
-/// anywhere. * is any one folder.
+/// anywhere. * is any one folder. Places for an administrator are always fixed and have no *.
 fn rules() -> Vec<Rule> { [
-    Rule { title: "Recycle Bin", places: ["\\$$Recycle.Bin"], care: .Check, page: "shell:RecycleBinFolder", upto: true
+    Rule { title: "Recycle Bin", icon: 0xE74D, places: [whole("\\$$Recycle.Bin")], care: .Check, page: "shell:RecycleBinFolder", upto: true, act: .Bin, verb: "Empty..."
         what: "Files you deleted. They keep their space until the bin is emptied."
-        safe: "Safe if you need none of them. Emptied files cannot be brought back."
-        how: ["Open the Recycle Bin and look through it. Restore what you still need.", "Choose Empty Recycle Bin. This empties it for all drives; to empty part of it, select items and press Delete."] }
-    Rule { title: "Temporary files", places: ["\\Users\\*\\AppData\\Local\\Temp", "\\Windows\\Temp", "\\Windows\\SystemTemp", "\\Temp", "\\tmp"], care: .Safe, page: STORAGE, upto: true
+        safe: "Safe if you need none of them. The check lists what is in the bin; emptied files cannot be brought back." }
+    Rule { title: "Temporary files", icon: 0xE823, places: [whole("\\Users\\*\\AppData\\Local\\Temp"), P { at: "\\Windows\\Temp", only: ["*"], admin: true }, P { at: "\\Windows\\SystemTemp", only: ["*"], admin: true }, stays("\\Temp", "a folder of your own, not one that Windows uses"), stays("\\tmp", "a folder of your own, not one that Windows uses")], care: .Safe, page: STORAGE, upto: true, old: true
         what: "Working files that programs left behind."
-        safe: "Safe once your programs are closed. Files still in use refuse to be deleted; skip those."
-        how: ["Close your programs, and restart the computer if you can.", "In Settings, choose Temporary files, tick Temporary files and remove them.", "Settings may leave recent files. To remove those, open the folder listed below and delete what is inside, not the folder itself."] }
-    Rule { title: "Downloads", places: ["\\Users\\*\\Downloads", "\\Downloads"], care: .Check, upto: true
+        safe: "Safe: only what nothing has touched for 7 days goes. Newer things stay, because a program may still need them." }
+    Rule { title: "Downloads", icon: 0xE896, places: [whole("\\Users\\*\\Downloads"), whole("\\Downloads")], care: .Check, upto: true
         what: "Everything your browser and other programs downloaded."
         safe: "Only you can tell. Old installers and archives you have unpacked are usually fine to delete."
+        why: "these are your own files, and only you know which ones you need."
         how: ["Open the folder, switch to the Details view and sort by Size.", "Delete what you do not need, or move it to another drive.", "Empty the Recycle Bin afterwards; until then the space is not free."] }
-    Rule { title: "Windows Update leftovers", places: ["\\Windows\\SoftwareDistribution\\Download", "\\Windows\\SoftwareDistribution\\DeliveryOptimization", "\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization", "\\ProgramData\\Microsoft\\Windows\\DeliveryOptimization", "\\$$WINDOWS.~BT", "\\$$Windows.~WS"], care: .Safe, page: STORAGE, upto: true
+    Rule { title: "Windows Update leftovers", icon: 0xE895, places: [whole("\\Windows\\SoftwareDistribution\\Download"), whole("\\Windows\\SoftwareDistribution\\DeliveryOptimization"), whole("\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization"), whole("\\ProgramData\\Microsoft\\Windows\\DeliveryOptimization"), whole("\\$$WINDOWS.~BT"), whole("\\$$Windows.~WS")], care: .Safe, page: STORAGE, upto: true, why: ONLY_SETTINGS
         what: "Update files that were already installed, or are waiting to be."
         safe: "Safe through Settings. Windows downloads again what it still needs."
         how: ["Install waiting updates and restart first.", "In Settings, choose Temporary files.", "Tick Windows Update Clean-up and Delivery Optimisation Files if they are listed, and remove them."] }
-    Rule { title: "Previous Windows version", places: ["\\Windows.old"], care: .Check, page: STORAGE
+    Rule { title: "Previous Windows version", icon: 0xE81C, places: [whole("\\Windows.old")], care: .Check, page: STORAGE
         what: "The Windows you had before the last big update, kept so that you can go back."
         safe: "Safe if this Windows works well. You cannot go back afterwards."
+        why: "the folder can hold files of yours, and its system files are protected. Settings removes it properly."
         how: ["Check that no files of yours are missing.", "In Settings, choose Temporary files, tick Previous Windows installation(s) and remove it. Do not delete the folder by hand."] }
-    Rule { title: "Crash dumps", places: ["\\Users\\*\\AppData\\Local\\CrashDumps", "\\Windows\\Minidump", "\\Windows\\LiveKernelReports", "\\ProgramData\\Microsoft\\Windows\\WER", "\\Users\\*\\AppData\\Local\\Microsoft\\Windows\\WER", "wsl-crashes"], care: .Safe
+    Rule { title: "Crash dumps", icon: 0xEBE8, places: [part("\\Users\\*\\AppData\\Local\\CrashDumps", ["*.dmp"]), P { at: "\\Windows\\Minidump", only: ["*.dmp"], admin: true }, P { at: "\\ProgramData\\Microsoft\\Windows\\WER", only: ["ReportArchive", "ReportQueue"], admin: true, keep: true }, P { at: "\\Users\\*\\AppData\\Local\\Microsoft\\Windows\\WER", only: ["ReportArchive", "ReportQueue"], keep: true }, part("wsl-crashes", ["*.dmp"]), stays("\\Windows\\LiveKernelReports", "Windows keeps these for its own reports")], care: .Safe
         what: "Memory snapshots written when a program or Windows crashed. Only useful for finding the cause."
-        safe: "Safe, unless you or somebody else is still looking into a crash."
-        how: ["Open the folder and delete the .dmp files.", "Settings, Storage, Temporary files also lists Windows error reports."] }
-    Rule { title: "npm cache", places: ["npm-cache"], care: .Safe, what: "Packages Node.js downloaded, kept to install them faster.", safe: "Safe. npm downloads them again when needed."
-        how: ["Open a terminal and run:  npm cache clean --force", "If a folder listed below stays big, it is not the one this command clears: open it and delete what is inside."] }
-    Rule { title: "pip cache", places: ["pip\\cache"], care: .Safe, what: "Python packages pip downloaded or built.", safe: "Safe. pip downloads them again when needed."
-        how: ["Open a terminal and run:  pip cache purge", "If a folder listed below stays big, it is not the one this command clears: open it and delete what is inside."] }
-    Rule { title: "uv cache", places: ["uv\\cache"], care: .Safe, upto: true, what: "Python packages kept by uv.", safe: "Safe. Existing environments keep working.", how: ["Open a terminal and run:  uv cache clean", "If a folder listed below stays big, it is not the one this command clears: open it and delete what is inside."] }
-    Rule { title: "Conda packages", places: ["anaconda3\\pkgs", "miniconda3\\pkgs", "miniforge3\\pkgs", ".conda\\pkgs"], care: .Safe, upto: true, what: "Unpacked and downloaded Conda packages.", safe: "Safe with Conda's own command. Do not delete the folder by hand: environments may use its files.", how: ["Open an Anaconda prompt and run:  conda clean --all"] }
-    Rule { title: "Yarn cache", places: ["Yarn\\Cache", "Yarn\\Berry\\cache"], care: .Safe, what: "Packages Yarn downloaded.", safe: "Safe. Yarn downloads them again when needed.", how: ["Open a terminal and run:  yarn cache clean", "If a folder listed below stays big, it is not the one this command clears: open it and delete what is inside."] }
-    Rule { title: "pnpm store", places: ["pnpm\\store", ".pnpm-store"], care: .Safe, upto: true, what: "Packages that pnpm shares between projects.", safe: "Safe with pnpm's own command, which keeps what projects still use.", how: ["Open a terminal and run:  pnpm store prune"] }
-    Rule { title: "NuGet packages", places: [".nuget\\packages", "NuGet\\v3-cache"], care: .Safe, what: "Libraries for .NET projects.", safe: "Safe. The next build downloads what it needs.", how: ["Open a terminal and run:  dotnet nuget locals all --clear", "If a folder listed below stays big, it is not the one this command clears: open it and delete what is inside."] }
-    Rule { title: "Gradle cache", places: [".gradle\\caches", ".gradle\\wrapper\\dists"], care: .Safe, what: "Libraries, build results and Gradle versions for Java and Android projects.", safe: "Safe with Android Studio and Gradle closed. The next build is slow, because it downloads them again.", how: ["Close Android Studio and run in a project folder:  gradlew --stop", "Open the folder and delete what is inside."] }
-    Rule { title: "Maven repository", places: [".m2\\repository"], care: .Check, what: "Libraries for Java projects.", safe: "Mostly safe, but libraries you built and installed yourself exist only here.", how: ["Open the folder and delete what you do not recognise as your own."] }
-    Rule { title: "Rust crates", places: [".cargo\\registry", ".cargo\\git"], care: .Safe, what: "Source code of Rust libraries.", safe: "Safe. Cargo downloads it again when needed.", how: ["Open the folder and delete the cache and src folders inside."] }
-    Rule { title: "Go modules", places: ["go\\pkg\\mod", "go-build"], care: .Safe, what: "Libraries and build results for Go projects.", safe: "Safe. Go downloads and builds them again when needed.", how: ["Open a terminal and run:  go clean -modcache", "Then run:  go clean -cache"] }
-    Rule { title: "Arduino downloads", places: ["Arduino15\\staging"], care: .Safe, what: "Archives of boards and libraries that are already installed.", safe: "Safe. Installed boards keep working.", how: ["Close the Arduino IDE.", "Open the folder and delete what is inside."] }
-    Rule { title: "PlatformIO and ESP-IDF downloads", places: [".platformio\\.cache", ".espressif\\dist"], care: .Safe, what: "Archives of tools that are already installed.", safe: "Safe. They are downloaded again when needed.", how: ["Open the folder and delete what is inside."] }
-    Rule { title: "Test browsers", places: ["ms-playwright", ".cache\\puppeteer"], care: .Safe, what: "Whole browsers that Playwright or Puppeteer downloaded.", safe: "Safe. Your own browsers are separate. Projects ask for them again.", how: ["Open the folder and delete the versions you do not use."] }
-    Rule { title: "AI models", places: [".cache\\huggingface", ".ollama\\models", ".lmstudio\\models", ".cache\\torch"], care: .Check, what: "Downloaded models for local AI programs.", safe: "Safe if you no longer use them. They can be big to download again.", how: ["Remove models in the program that uses them, for Ollama with:  ollama rm NAME", "Or open the folder and delete the models you do not need."] }
-    Rule { title: "Browser caches", places: ["User Data\\*\\Cache", "User Data\\*\\Code Cache", "User Data\\*\\GPUCache", "User Data\\*\\Service Worker\\CacheStorage", "Firefox\\Profiles\\*\\cache2", "Opera Stable\\Cache"], care: .Safe, upto: true
+        safe: "Safe, unless you or somebody else is still looking into a crash." }
+    Rule { title: "npm cache", icon: BOX, places: [part("npm-cache", ["_cacache", "_logs"])], care: .Safe, upto: true, what: "Packages Node.js downloaded, kept to install them faster.", safe: "Safe. npm downloads them again when needed. Tools started with npx stay." }
+    Rule { title: "pip cache", icon: BOX, places: [part("pip\\cache", ["http", "http-v2", "wheels", "selfcheck"])], care: .Safe, what: "Python packages pip downloaded or built.", safe: "Safe. pip downloads them again when needed." }
+    Rule { title: "uv cache", icon: BOX, places: [part("uv\\cache", ["archive-v*", "wheels-v*", "simple-v*", "sdists-v*", "git-v*", "interpreter-v*", "builds-v*", "environments-v*", "flat-index-v*", "binaries-v*"])], care: .Safe, upto: true, what: "Python packages kept by uv.", safe: "Safe. Existing environments keep their own names for the files, so they keep working, and those files free no space." }
+    Rule { title: "Conda packages", icon: BOX, places: [part("anaconda3\\pkgs", ["*.conda", "*.tar.bz2"]), part("miniconda3\\pkgs", ["*.conda", "*.tar.bz2"]), part("miniforge3\\pkgs", ["*.conda", "*.tar.bz2"]), part(".conda\\pkgs", ["*.conda", "*.tar.bz2"])], care: .Safe, upto: true, what: "Unpacked and downloaded Conda packages.", safe: "Safe: only the downloaded archives go. Unpacked packages stay, because environments may use them; Conda's own command, conda clean --all, removes the unused ones." }
+    Rule { title: "Yarn cache", icon: BOX, places: [part("Yarn\\Cache", ["v?"]), part("Yarn\\Berry\\cache", ["*.zip"])], care: .Safe, what: "Packages Yarn downloaded.", safe: "Safe. Yarn downloads them again when needed." }
+    Rule { title: "pnpm store", icon: BOX, places: [whole("pnpm\\store"), whole(".pnpm-store")], care: .Safe, upto: true, what: "Packages that pnpm shares between projects.", safe: "Safe with pnpm's own command, which keeps what projects still use.", why: "your projects use the files in this store, and only pnpm knows which.", how: ["Open a terminal and run:  pnpm store prune"] }
+    Rule { title: "NuGet packages", icon: BOX, places: [whole(".nuget\\packages"), whole("NuGet\\v3-cache")], care: .Safe, what: "Libraries for .NET projects.", safe: "Safe. The next build downloads what it needs, so it needs the internet." }
+    Rule { title: "Gradle cache", icon: BOX, places: [whole(".gradle\\caches"), whole(".gradle\\wrapper\\dists")], care: .Safe, what: "Libraries, build results and Gradle versions for Java and Android projects.", safe: "Safe with Android Studio and Gradle closed. The next build is slow, because it downloads them again." }
+    Rule { title: "Maven repository", icon: BOX, places: [whole(".m2\\repository")], care: .Check, what: "Libraries for Java projects.", safe: "Mostly safe, but libraries you built and installed yourself exist only here.", why: "it can hold libraries you built yourself, which cannot be downloaded again.", how: ["Open the folder and delete what you do not recognise as your own."] }
+    Rule { title: "Rust crates", icon: BOX, places: [part(".cargo\\registry", ["cache", "src"]), part(".cargo\\git", ["db", "checkouts"])], care: .Safe, upto: true, what: "Source code of Rust libraries.", safe: "Safe. Cargo downloads it again when needed." }
+    Rule { title: "Go modules", icon: BOX, places: [whole("go\\pkg\\mod"), part("go-build", ["??"])], care: .Safe, what: "Libraries and build results for Go projects.", safe: "Safe. Go downloads and builds them again when needed." }
+    Rule { title: "Arduino downloads", icon: 0xE950, places: [part("Arduino15\\staging", ["packages", "libraries"])], care: .Safe, what: "Archives of boards and libraries that are already installed.", safe: "Safe. Installed boards keep working." }
+    Rule { title: "PlatformIO and ESP-IDF downloads", icon: 0xE950, places: [whole(".platformio\\.cache"), whole(".espressif\\dist")], care: .Safe, what: "Archives of tools that are already installed.", safe: "Safe. They are downloaded again when needed." }
+    Rule { title: "Test browsers", icon: 0xE774, places: [part("ms-playwright", ["chromium*", "firefox*", "webkit*", "ffmpeg*", "winldd*"]), part(".cache\\puppeteer", ["chrome*", "firefox*"])], care: .Safe, upto: true, what: "Whole browsers that Playwright or Puppeteer downloaded.", safe: "Safe. Your own browsers are separate. Projects and tools that use these have to download them again (npx playwright install)." }
+    Rule { title: "AI models", icon: 0xE99A, places: [whole(".cache\\huggingface"), whole(".ollama\\models"), whole(".lmstudio\\models"), whole(".cache\\torch")], care: .Check, what: "Downloaded models for local AI programs.", safe: "Safe if you no longer use them. They can be big to download again.", why: "only you know which models you still use, and models you trained yourself may be among them.", how: ["Remove models in the program that uses them, for Ollama with:  ollama rm NAME", "Or open the folder and delete the models you do not need."] }
+    Rule { title: "Browser caches", icon: 0xE774, places: [part("User Data\\*\\Cache", ["Cache_Data"]), part("User Data\\*\\Code Cache", ["js", "wasm", "webui_js"]), part("User Data\\*\\GPUCache", ["data_?", "index", "f_*"]), stays("User Data\\*\\Service Worker\\CacheStorage", "websites keep data here to work offline"), part("Firefox\\Profiles\\*\\cache2", ["entries", "doomed"]), part("Opera Stable\\Cache", ["Cache_Data"])], care: .Safe, upto: true
         what: "Copies of pages and pictures from Chrome, Edge, Firefox and other browsers."
-        safe: "Safe. Passwords, bookmarks and history stay if you tick only the cache. It fills up again with use."
-        how: ["In the browser, press Ctrl+Shift+Delete.", "Choose All time, tick only Cached images and files, and clear them.", "Repeat this in each browser and profile."] }
-    Rule { title: "App caches", places: ["Code\\Cache", "Code\\CachedData", "Code\\CachedExtensionVSIXs", "Code\\Code Cache", "discord\\Cache", "discord\\Code Cache", "Slack\\Cache", "Slack\\Service Worker\\CacheStorage", "Spotify\\Data", "Spotify\\Storage", "Microsoft\\Teams\\Cache", "Zoom\\data\\Cache", "Adobe\\Common\\Media Cache Files"], care: .Safe, upto: true
+        safe: "Safe with the browser closed. Passwords, bookmarks, history and sign-ins stay. It fills up again with use." }
+    Rule { title: "App caches", icon: 0xECAA, places: [part("Code\\Cache", ["Cache_Data"]), part("Code\\CachedData", ["????????????????????????????????????????"]), whole("Code\\CachedExtensionVSIXs"), part("Code\\Code Cache", ["js", "wasm"]), part("discord\\Cache", ["Cache_Data"]), part("discord\\Code Cache", ["js", "wasm"]), part("Slack\\Cache", ["Cache_Data"]), stays("Slack\\Service Worker\\CacheStorage", "Slack keeps data here to work offline"), part("Spotify\\Data", ["??"]), stays("Spotify\\Storage", "may hold songs you saved for offline use"), part("Microsoft\\Teams\\Cache", ["Cache_Data", "data_?", "f_*", "index"]), stays("Zoom\\data\\Cache", "not known well enough to be sure"), whole("Adobe\\Common\\Media Cache Files")], care: .Safe, upto: true
         what: "Working copies kept by apps such as VS Code, Discord, Slack, Teams and Spotify."
-        safe: "Safe with the app closed. Spotify may keep songs saved for offline use here."
-        how: ["Close the app.", "Open its folder, listed below, and delete what is inside."] }
-    Rule { title: "Graphics caches", places: ["NVIDIA\\DXCache", "NVIDIA\\GLCache", "NVIDIA\\PerDriverVersion\\DXCache", "Local\\D3DSCache", "AMD\\DxCache", "NVIDIA Corporation\\Downloader"], care: .Safe, page: STORAGE, upto: true
+        safe: "Safe with the app closed. Settings, sign-ins and offline songs stay." }
+    Rule { title: "Graphics caches", icon: 0xE7F4, places: [whole("NVIDIA\\DXCache"), whole("NVIDIA\\GLCache"), whole("NVIDIA\\PerDriverVersion\\DXCache"), whole("Local\\D3DSCache"), whole("AMD\\DxCache"), P { at: "\\ProgramData\\NVIDIA Corporation\\Downloader", only: ["*"], admin: true }], care: .Safe, upto: true
         what: "Prepared shaders and driver downloads for the graphics card."
-        safe: "Safe. Games prepare them again, so their next start is slower."
-        how: ["In Settings, choose Temporary files, tick DirectX Shader Cache and remove it.", "For the rest, open the folders listed below and delete what is inside."] }
+        safe: "Safe. Games prepare them again, so their next start is slower. Files that running programs use stay." }
 ] }
+/// Number of the rule for the one file that is not in the list above.
+const DUMP: u64 = 1000
+fn dump() -> P { P { at: "\\Windows", only: ["MEMORY.DMP"], admin: true } }
+/// Places of a rule that only an administrator may clear, below `root`; `which` numbers them. This is all
+/// that the part running as administrator can be asked to touch.
+pub fn admin_job(rule: u64, root: Vec<u16>, which: Vec<u64>) -> Option<Job> {
+    let all = rules()
+    if rule != DUMP && rule >= all.len() { return .None }
+    let from: Vec<P> = if rule == DUMP { [dump()] } else { all[rule].places.clone() }
+    let places: Vec<Place> = []
+    for n in which {
+        if n >= from.len() || !from[n].admin { return .None }
+        let path = bare(root)
+        path.append_copy(wide(from[n].at))
+        places.push(place_at(path, from[n], n))
+    }
+    if places.is_empty() { return .None }
+    .Some(Job { how: .Folders, rule, root: root.clone(), places, old: rule != DUMP && all[rule].old })
+}
+fn bare(p: Vec<u16>) -> Vec<u16> { let o = p.clone(); while !o.is_empty() && o[o.len() - 1] == SLASH { o.truncate(o.len() - 1) }; o }
+fn place_at(path: Vec<u16>, p: P, nth: u64) -> Place { Place { path: path.clone(), only: p.only.clone(), admin: p.admin, keep: p.keep, nth, leave: p.leave.clone() } }
+
+/// Whether a name fits a pattern with * and ?, small and capital letters alike.
+pub fn like(name: [u16], pattern: str) -> bool {
+    let p = wide(pattern)
+    let i: u64 = 0
+    let k: u64 = 0
+    let star: Option<(u64, u64)> = .None
+    while i < name.len() {
+        if k < p.len() && p[k] == 42 { star = .Some((k, i)); k += 1 }
+        else if k < p.len() && (p[k] == 63 || lower(p[k]) == lower(name[i])) { k += 1; i += 1 }
+        else if star is .Some(s) { star = .Some((s.0, s.1 + 1)); k = s.0 + 1; i = s.1 + 1 }
+        else { return false }
+    }
+    while k < p.len() && p[k] == 42 { k += 1 }
+    k == p.len()
+}
+/// The parts of a path below `root`.
+pub fn below(root: Vec<u16>, path: Vec<u16>) -> Vec<Vec<u16>> {
+    let out: Vec<Vec<u16>> = []
+    let cur: Vec<u16> = []
+    for i in bare(root).len()..path.len() { if path[i] == SLASH { if !cur.is_empty() { out.push(cur.clone()); cur.clear() } } else { cur.push(path[i]) } }
+    if !cur.is_empty() { out.push(cur) }
+    out
+}
+/// The user's own folders. Nothing in them is ever removed, whatever its name.
+pub fn personal(root: Vec<u16>, path: Vec<u16>) -> bool {
+    let p = below(root, path)
+    if p.len() < 3 || !same(p[0], wide("Users")) { return false }
+    for n in ["Documents", "Downloads", "Desktop", "Pictures", "Videos", "Music", "OneDrive*", "source"] { if like(p[2], n) { return true } }
+    false
+}
+/// Programs that must be closed before a folder is cleared: (part of the path, program, its name).
+fn owners() -> Vec<(str, str, str)> { [
+    ("\\Google\\Chrome", "chrome.exe", "Chrome"), ("\\Microsoft\\Edge", "msedge.exe", "Edge"), ("\\BraveSoftware\\", "brave.exe", "Brave"), ("\\Vivaldi\\", "vivaldi.exe", "Vivaldi"), ("\\Chromium\\", "chrome.exe", "Chromium"), ("\\Opera", "opera.exe", "Opera"), ("\\Firefox\\", "firefox.exe", "Firefox")
+    ("\\Code\\", "Code.exe", "VS Code"), ("\\discord\\", "Discord.exe", "Discord"), ("\\Slack\\", "slack.exe", "Slack"), ("\\Spotify\\", "Spotify.exe", "Spotify"), ("\\Microsoft\\Teams\\", "Teams.exe", "Teams"), ("\\Adobe\\", "Adobe Premiere Pro.exe", "Premiere Pro"), ("\\Adobe\\", "AfterFX.exe", "After Effects")
+    ("\\.gradle\\", "java.exe", "Java (Gradle)"), ("\\.gradle\\", "studio64.exe", "Android Studio"), ("\\.nuget\\", "dotnet.exe", ".NET"), ("\\.nuget\\", "devenv.exe", "Visual Studio"), ("\\.nuget\\", "MSBuild.exe", "MSBuild"), ("\\NuGet\\", "dotnet.exe", ".NET"), ("\\NuGet\\", "devenv.exe", "Visual Studio")
+    ("\\go\\pkg\\", "go.exe", "Go"), ("\\go\\pkg\\", "gopls.exe", "the Go tools of your editor"), ("\\go-build", "go.exe", "Go"), ("\\.cargo\\", "cargo.exe", "Cargo"), ("\\uv\\cache", "uv.exe", "uv"), ("\\pip\\cache", "pip.exe", "pip"), ("\\Arduino15\\", "Arduino IDE.exe", "the Arduino IDE"), ("\\.platformio\\", "pio.exe", "PlatformIO"), ("pkgs", "conda.exe", "Conda")
+] }
+pub fn owners_of(path: Vec<u16>) -> Vec<(str, str)> { let out: Vec<(str, str)> = []; for o in owners() { if holds(path, o.0) { out.push((o.1.clone(), o.2.clone())) } }; out }
 
 fn lower(c: u16) -> u16 { if c >= 65 && c <= 90 { c + 32 } else { c } }
 pub fn same(a: [u16], b: [u16]) -> bool {
@@ -80,16 +149,16 @@ pub fn holds(a: [u16], what: str) -> bool {
     for i in 0..(a.len() - w.len() + 1) { if same(a[i..i + w.len()], w) { return true } }
     false
 }
-struct Place { rule: u64, parts: Vec<Vec<u16>>, top: bool }
-fn place(rule: u64, s: str) -> Place {
+struct Hunt { rule: u64, nth: u64, parts: Vec<Vec<u16>>, top: bool }
+fn hunt(rule: u64, nth: u64, s: str) -> Hunt {
     let parts: Vec<Vec<u16>> = []
     let cur: Vec<u16> = []
     let w = wide(s)
     for i in 0..w.len() { if w[i] == SLASH { if !cur.is_empty() { parts.push(cur.clone()); cur.clear() } } else { cur.push(w[i]) } }
     parts.push(cur)
-    Place { rule, parts, top: w[0] == SLASH }
+    Hunt { rule, nth, parts, top: w[0] == SLASH }
 }
-fn fits(nodes: Vec<Node>, id: u32, p: Place) -> bool {
+fn fits(nodes: Vec<Node>, id: u32, p: Hunt) -> bool {
     let at = id
     let k = p.parts.len()
     while k > 0 {
@@ -105,12 +174,12 @@ fn fits(nodes: Vec<Node>, id: u32, p: Place) -> bool {
 /// `rest`: bytes in folders that could not be read.
 pub fn advice(t: Tree, rest: u64) -> Vec<Step> {
     let all = rules()
-    let places: Vec<Place> = []
-    for i in 0..all.len() { for s in all[i].places { places.push(place(i, s)) } }
+    let places: Vec<Hunt> = []
+    for i in 0..all.len() { for k in 0..all[i].places.len() { places.push(hunt(i, k, all[i].places[k].at)) } }
     // each folder belongs to one rule; what a folder further inside claims is not counted twice
     let owner: Vec<u32> = Vec.filled(t.nodes.len(), NONE)
     let sum: Vec<u64> = Vec.filled(all.len(), 0u64)
-    let hits: Vec<Vec<(u64, u32)>> = []
+    let hits: Vec<Vec<(u64, u32, u64)>> = []
     for _ in all { hits.push([]) }
     for i in 1..t.nodes.len() {
         let up = owner[t.nodes[i].up.to_u64()]          // parents come first in the list
@@ -122,7 +191,7 @@ pub fn advice(t: Tree, rest: u64) -> Vec<Step> {
             let size = t.nodes[i].size
             if up != NONE { sum[up.to_u64()] -= std.num.min(size, sum[up.to_u64()]) }
             sum[p.rule] += size
-            hits[p.rule].push((size, i.to_u32()))
+            hits[p.rule].push((size, i.to_u32(), p.nth))
             owner[i] = r
             break
         }
@@ -136,32 +205,44 @@ pub fn advice(t: Tree, rest: u64) -> Vec<Step> {
         let where_: Vec<Vec<u16>> = []
         for h in found { if where_.len() < 5 { where_.push(t.path(h.1)) } }
         let page = !r.page.is_empty()
-        out.push(Step { title: r.title.clone(), size: sum[i], upto: r.upto, care: r.care, what: r.what.clone(), safe: r.safe.clone(), how: r.how.clone(), open: if page { wide(r.page) } else { where_[0].clone() }, where_, page })
+        let job: Option<Job> = .None
+        if r.why.is_empty() {
+            let at: Vec<Place> = []
+            for h in found { at.push(place_at(t.path(h.1), r.places[h.2], h.2)) }
+            job = .Some(Job { how: r.act, rule: i, root: t.path(0), places: at, old: r.old })
+        }
+        out.push(Step { title: r.title.clone(), icon: r.icon, size: sum[i], upto: r.upto, care: r.care, what: r.what.clone(), safe: r.safe.clone(), how: r.how.clone(), open: if page { wide(r.page) } else { where_[0].clone() }, open_text: if !page { "Open folder" } else if r.act == .Bin { "Open Recycle Bin" } else { "Open Settings" }, where_, verb: if job is .None { "" } else { r.verb.clone() }, why: r.why.clone(), job })
     }
-    for f in t.special { if from_file(f) is .Some(s) { out.push(s.clone()) } }
+    for f in t.special { if from_file(f, t.path(0)) is .Some(s) { out.push(s.clone()) } }
     if rest >= 1073741824 {
-        out.push(Step { title: "Restore points and protected folders", size: rest, upto: true, care: .Check, page: true, open: wide("ms-settings:about"), where_: [t.path(0)]
+        out.push(Step { title: "Restore points and protected folders", size: rest, upto: true, care: .Check, icon: 0xEA18, open: wide("system:SystemPropertiesProtection.exe"), open_text: "Open System Protection", where_: [t.path(0)], why: "these are your way back when Windows breaks, and it is your choice how far back you want to be able to go."
             what: "Space in folders that only an administrator may read. On most computers the biggest part is System Restore points."
             safe: "Deleting old restore points is safe if Windows works well; you lose the way back to earlier dates. Leave the other protected folders alone."
-            how: ["In Settings, choose System protection.", "Select the drive and choose Configure. Current Usage shows what restore points take.", "Lower Max Usage, or choose Delete to remove all restore points of this drive."] })
+            how: ["Open System Protection, select the drive and choose Configure. Current Usage shows what restore points take.", "Lower Max Usage, or choose Delete to remove all restore points of this drive."] })
     }
     out.sort_by { x, y => y.size.cmp(x.size) }
     out
 }
 fn folder_of(p: Vec<u16>) -> Vec<u16> { let n = p.len(); while n > 0 && p[n - 1] != SLASH { n -= 1 }; p[0..n].to_vec() }
 /// Advice about single big files.
-fn from_file(f: Big) -> Option<Step> {
+fn from_file(f: Big, root: Vec<u16>) -> Option<Step> {
     let p = f.path
     let at = folder_of(p)
-    if holds(p, "\\hiberfil.sys") { return .Some(Step { title: "Hibernation file", size: f.size, upto: false, care: .Careful, page: true, open: wide("ms-settings:powersleep"), where_: [p.clone()]
+    if holds(p, "\\hiberfil.sys") { return .Some(Step { title: "Hibernation file", size: f.size, upto: false, care: .Careful, icon: 0xE708, open: wide("ms-settings:powersleep"), open_text: "Open Settings", where_: [p.clone()], how: [], verb: "Switch off...", job: .Some(Job { how: .Sleep, rule: DUMP + 1, root: root.clone(), places: [], old: false })
         what: "Holds the memory's contents while the computer hibernates, and speeds up starting (Fast Startup)."
-        safe: "Safe to switch off if you never hibernate. You lose Hibernate and Fast Startup, and on a laptop an empty battery during sleep loses unsaved work."
-        how: ["Right-click Start and choose Terminal (Admin).", "Run:  powercfg /h off", "Windows removes the file itself. To get it back, run:  powercfg /h on"] }) }
-    if holds(p, "\\pagefile.sys") { return .Some(Step { title: "Page file", size: f.size, upto: true, care: .Careful, page: true, open: wide("ms-settings:about"), where_: [p.clone()]
+        safe: "Safe to switch off if you never hibernate. You lose Hibernate and Fast Startup, and on a laptop an empty battery during sleep loses unsaved work. To get it back later, run  powercfg /h on  as administrator." }) }
+    if holds(p, "\\pagefile.sys") { return .Some(Step { title: "Page file", size: f.size, upto: true, care: .Careful, icon: 0xE964, open: wide("system:SystemPropertiesPerformance.exe"), open_text: "Open Performance Options", where_: [p.clone()], why: "which drive is right depends on your computer, a wrong choice makes programs crash, and it needs a restart."
         what: "Windows uses it when the memory is full. It grows when programs such as WSL or Docker need a lot."
         safe: "Do not switch it off: programs may crash. Moving it to a drive with more space, or closing big programs and restarting, is safe."
-        how: ["Restart first and look again: the file often shrinks by itself.", "To move it: in Settings choose Advanced system settings, then Performance, Settings, Advanced, Virtual memory, Change.", "Clear Automatically manage. Select another internal drive, choose System managed size and Set. Then select this drive, choose No paging file and Set.", "Restart the computer."] }) }
-    if holds(p, "\\memory.dmp") { return .Some(Step { title: "Windows crash dump", size: f.size, upto: false, care: .Safe, page: false, open: at, where_: [p.clone()], what: "The memory's contents at the last blue screen.", safe: "Safe, unless somebody is still looking into that crash.", how: ["Open the folder and delete MEMORY.DMP. Windows asks for administrator permission."] }) }
+        how: ["Restart first and look again: the file often shrinks by itself.", "To move it: in Performance Options choose Advanced, then Virtual memory, Change.", "Clear Automatically manage. Select another internal drive, choose System managed size and Set. Then select this drive, choose No paging file and Set.", "Restart the computer."] }) }
+    if holds(p, "\\memory.dmp") {
+        let dir = bare(root)
+        dir.append_copy(wide("\\Windows"))
+        let mine = same(bare(at), dir)
+        return .Some(Step { title: "Windows crash dump", icon: 0xEBE8, size: f.size, upto: false, care: .Safe, open: at, open_text: "Open folder", where_: [p.clone()], what: "The memory's contents at the last blue screen.", safe: "Safe, unless somebody is still looking into that crash."
+            how: if mine { [] } else { ["Open the folder and delete MEMORY.DMP."] }, verb: if mine { "Clear..." } else { "" }, why: if mine { "" } else { "it is not in the place where Windows writes it, so it may be a copy you made." }
+            job: if mine { .Some(Job { how: .Folders, rule: DUMP, root: root.clone(), places: [place_at(dir, dump(), 0)], old: false }) } else { .None } })
+    }
     let disk = holds(p, ".vhd")
     if !disk || holds(p, "\\program files") || holds(p, "\\programdata\\") || holds(p, "\\swap.vhdx") { return .None }
     let line = "select vdisk file=\"${plain(p)}\""
@@ -170,7 +251,7 @@ fn from_file(f: Big) -> Option<Step> {
     if holds(p, "docker") {
         let how: Vec<str> = ["See what Docker uses. In a terminal, run:  docker system df", "Remove stopped containers, unused networks and images without a name:  docker system prune", "That leaves volumes, which may hold databases. Look at them yourself:  docker volume ls", "Quit Docker Desktop."]
         for s in shrink { how.push(s.clone()) }
-        return .Some(Step { title: "Docker disk", size: f.size, upto: true, care: .Check, page: false, open: at, where_: [p.clone()]
+        return .Some(Step { title: "Docker disk", icon: 0xEDA2, size: f.size, upto: true, care: .Check, open: at, open_text: "Open folder", where_: [p.clone()], why: "volumes inside may hold your databases, and shrinking means stopping Docker and every Linux system first."
             what: "One file that holds all Docker images, containers and volumes. It grows, but does not shrink by itself."
             safe: "Never delete the file itself. Clear up inside Docker first; only the space that becomes empty inside can be won back."
             how })
@@ -179,10 +260,10 @@ fn from_file(f: Big) -> Option<Step> {
         let how: Vec<str> = ["Clear up inside Linux first. To see what is big, run there:  du -xh --max-depth=2 / | sort -h | tail -30"]
         for s in shrink { how.push(s.clone()) }
         how.push("If you no longer use this Linux at all: save it with  wsl --export NAME FILE.tar  and only then remove it with  wsl --unregister NAME")
-        return .Some(Step { title: "WSL disk", size: f.size, upto: true, care: .Check, page: false, open: at, where_: [p.clone()]
+        return .Some(Step { title: "WSL disk", icon: 0xE756, size: f.size, upto: true, care: .Check, open: at, open_text: "Open folder", where_: [p.clone()], why: "it holds a whole Linux system with your files, and shrinking means stopping every Linux system first."
             what: "One file that holds a whole Linux system, with your files in it. It grows, but does not shrink by itself."
             safe: "Never delete the file itself. Only the space that is empty inside can be won back, which may be much less than the size shown."
             how })
     }
-    .Some(Step { title: "Virtual disk", size: f.size, upto: true, care: .Check, page: false, open: at, where_: [p.clone()], what: "The disk of a virtual machine.", safe: "Deleting it deletes that machine and everything in it.", how: ["Find out which program uses it, such as Hyper-V or VirtualBox.", "Remove the machine there if you no longer need it."] })
+    .Some(Step { title: "Virtual disk", icon: 0xEDA2, size: f.size, upto: true, care: .Check, open: at, open_text: "Open folder", where_: [p.clone()], why: "it holds a whole machine with everything in it.", what: "The disk of a virtual machine.", safe: "Deleting it deletes that machine and everything in it.", how: ["Find out which program uses it, such as Hyper-V or VirtualBox.", "Remove the machine there if you no longer need it."] })
 }

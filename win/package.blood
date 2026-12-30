@@ -4,7 +4,7 @@ Package {
     version: "0.1.0"
     entry: "win.main"
     caps: [.Stdio, .Env, .Clock, .Process, .Scheduler]
-    deps: [Dep { name: "core", caps: [] }, Dep { name: "walk", caps: [.Clock], allow_ffi: true }]
+    deps: [Dep { name: "core", caps: [] }, Dep { name: "walk", caps: [.Clock], allow_ffi: true }, Dep { name: "tidy", caps: [.Clock], allow_ffi: true }]
     windows: Windows { icon: "app.ico", product: "Disk Space", description: "Disk Space" }
     ffi: Ffi {
         symbols: ["RegisterClassExA", "CreateWindowExA", "ShowWindow", "GetMessageA", "TranslateMessage", "DispatchMessageA", "DefWindowProcA", "PostQuitMessage", "BeginPaint", "EndPaint", "GetClientRect", "InvalidateRect", "SetCapture", "ReleaseCapture", "TrackMouseEvent", "GetDpiForWindow", "GetDpiForSystem", "SetTimer", "KillTimer", "RtlMoveMemory", "RtlCopyMemory", "DestroyWindow", "GetKeyState", "LoadCursorA", "LoadImageA", "GetModuleHandleA", "SetWindowLongPtrA", "GetWindowLongPtrA", "SetProcessDpiAwarenessContext", "SetWindowPos", "CreateCompatibleDC", "CreateCompatibleBitmap", "CreateDIBSection", "SelectObject", "DeleteObject", "DeleteDC", "BitBlt", "PatBlt", "GdiFlush", "SetBkMode", "SetTextColor", "DrawTextW", "CreateFontW", "GetCharWidth32W", "IntersectClipRect", "SelectClipRgn", "DwmSetWindowAttribute", "DwmExtendFrameIntoClientArea", "RegGetValueW", "ShellExecuteW", "GetWindowsDirectoryW", "CreateEventW", "SetEvent", "WaitForSingleObject", "ds_wnd_proc"]

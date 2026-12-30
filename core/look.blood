@@ -2,11 +2,19 @@
 namespace core
 
 /// Colours are 0xAARRGGBB; what lets the window's own background through has a low AA.
-@derive(Copy) pub struct Theme { text: u32, second: u32, third: u32, card: u32, edge: u32, over: u32, down: u32, track: u32, accent: u32, on_accent: u32, good: u32, warn: u32, bad: u32, solid: u32 }
-/// `accent`: Windows' accent colour in the shade meant for this theme.
+/// The names in the second line are those of controls: a button, its states, its edge and the darker
+/// edge below; a card under the mouse and pressed; a dialog, its foot, and the shade behind it.
+@derive(Copy) pub struct Theme {
+    text: u32, second: u32, third: u32, card: u32, edge: u32, over: u32, down: u32, track: u32, accent: u32, on_accent: u32, good: u32, warn: u32, bad: u32, solid: u32
+    fill: u32, fill_over: u32, fill_down: u32, line: u32, line_low: u32, card_over: u32, card_down: u32, sheet: u32, foot: u32, shade: u32, off: u32
+}
+/// The colours of Windows 11's own controls. `accent`: Windows' accent colour in the shade meant for
+/// this theme.
 pub fn Theme.new(dark: bool, accent: u32) -> Theme {
-    if dark { Theme { text: 0xFFFFFFFF, second: 0xC8FFFFFF, third: 0x8BFFFFFF, card: 0x0EFFFFFF, edge: 0x33000000, over: 0x12FFFFFF, down: 0x0AFFFFFF, track: 0x24FFFFFF, accent, on_accent: 0xFF000000, good: 0xFF6CCB5F, warn: 0xFFFCE100, bad: 0xFFFF99A4, solid: 0xFF202020 } }
-    else { Theme { text: 0xE4000000, second: 0x9E000000, third: 0x82000000, card: 0xB3FFFFFF, edge: 0x14000000, over: 0x0B000000, down: 0x06000000, track: 0x1C000000, accent, on_accent: 0xFFFFFFFF, good: 0xFF0F7B0F, warn: 0xFF8A5100, bad: 0xFFC42B1C, solid: 0xFFF3F3F3 } }
+    if dark { Theme { text: 0xFFFFFFFF, second: 0xC5FFFFFF, third: 0x8BFFFFFF, card: 0x0DFFFFFF, edge: 0x19000000, over: 0x0FFFFFFF, down: 0x0AFFFFFF, track: 0x24FFFFFF, accent, on_accent: 0xFF000000, good: 0xFF6CCB5F, warn: 0xFFFCE100, bad: 0xFFFF99A4, solid: 0xFF202020
+        fill: 0x0FFFFFFF, fill_over: 0x15FFFFFF, fill_down: 0x08FFFFFF, line: 0x12FFFFFF, line_low: 0x06FFFFFF, card_over: 0x15FFFFFF, card_down: 0x08FFFFFF, sheet: 0xFF2B2B2B, foot: 0xFF202020, shade: 0x66000000, off: 0x5DFFFFFF } }
+    else { Theme { text: 0xE4000000, second: 0x9E000000, third: 0x82000000, card: 0xB3FFFFFF, edge: 0x0F000000, over: 0x09000000, down: 0x06000000, track: 0x1C000000, accent, on_accent: 0xFFFFFFFF, good: 0xFF0F7B0F, warn: 0xFF8A5100, bad: 0xFFC42B1C, solid: 0xFFF3F3F3
+        fill: 0xB3FFFFFF, fill_over: 0x80F9F9F9, fill_down: 0x4DF9F9F9, line: 0x0F000000, line_low: 0x29000000, card_over: 0x80F9F9F9, card_down: 0x4DF9F9F9, sheet: 0xFFFFFFFF, foot: 0xFFF3F3F3, shade: 0x4D000000, off: 0x5C000000 } }
 }
 fn faint(c: u32, a: u32) -> u32 { c & 0xFFFFFF | a << 24 }
 
@@ -15,13 +23,14 @@ fn Box.has(b: Box, x: f64, y: f64) -> bool { x >= b.x0 && x < b.x1 && y >= b.y0 
 /// `r`: corner radius. `line`: 0 for a filled shape, else the width of its outline. Seen only between
 /// `top` and `end`.
 @derive(Copy) pub struct Shape { at: Box, r: f64, line: f64, ink: u32, top: f64, end: f64 }
-@derive(Copy, Eq) pub enum Face { Small, Body, Strong, Big, Icon, Tiny }
+@derive(Copy, Eq) pub enum Face { Small, Body, Strong, Title, Big, Icon, Sign, Tiny }
 /// Text size of each face, in points of 1/96 inch.
-pub fn Face.size(f: Face) -> f64 { match f { .Small => 12.0, .Body => 14.0, .Strong => 14.0, .Big => 28.0, .Icon => 18.0, .Tiny => 11.0 } }
+pub fn Face.size(f: Face) -> f64 { match f { .Small => 12.0, .Body => 14.0, .Strong => 14.0, .Title => 20.0, .Big => 28.0, .Icon => 16.0, .Sign => 20.0, .Tiny => 11.0 } }
 @derive(Copy, Eq) pub enum Side { Left, Middle, Right }
 /// One line, centred between the top and bottom of its box. `path`: shorten in the middle.
 pub struct Words { at: Box, face: Face, side: Side, ink: u32, text: Vec<u16>, path: bool, top: f64, end: f64 }
-pub struct Scene { shapes: Vec<Shape> = [], words: Vec<Words> = [] }
+/// From `shapes_low` and `words_low` on, everything lies above what comes before (a dialog).
+pub struct Scene { shapes: Vec<Shape> = [], words: Vec<Words> = [], shapes_low: Option<u64> = .None, words_low: u64 = 0 }
 
 /// 12.3 GB, as Windows counts: 1 GB is 1,073,741,824 bytes.
 pub fn amount(n: u64) -> str {

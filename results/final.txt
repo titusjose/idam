@@ -21,3 +21,11 @@ saved c-light 1235 x 892, scale 1.25
 saved c-light-step 1235 x 892, scale 1.25
 slowest answer 33.7 ms, slowest drawing 11 ms
 closed, exit code 0
+
+With buttons and the new look (2026-12-30), old and new in turn on the same afternoon:
+exe: 652 KB -> 583 KB (811 KB without --opt s)
+start, median of 5, two rounds: old 188 and 83 ms, new 78 and 66 ms; single starts of 360 to 520 ms in both
+opened: 11.7 MB working set in both, private 8.3 -> 8.4 MB
+after scanning D: 15.1 MB working set in both, scan 3.5 to 4 s in both
+one drawing of the whole window: old 13.4 to 14.2 ms, new 14.1 to 14.5 ms
+idle: 0 ms of processor time per second in both

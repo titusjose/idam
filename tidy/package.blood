@@ -1,0 +1,12 @@
+/// Checks what can be cleared, and clears it. The only part of the program that removes or changes
+/// anything.
+Package {
+    name: "tidy"
+    version: "0.1.0"
+    caps: [.Clock]
+    deps: [Dep { name: "core", caps: [] }, Dep { name: "walk", caps: [.Clock], allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["SetFileInformationByHandle", "GetFinalPathNameByHandleW", "GetSystemTimeAsFileTime", "CreateToolhelp32Snapshot", "Process32FirstW", "Process32NextW", "OpenProcess", "QueryFullProcessImageNameW", "NtQueryInformationFile", "ReadFile", "SHQueryRecycleBinW", "SHEmptyRecycleBinW", "ShellExecuteExW", "WaitForSingleObject", "GetExitCodeProcess", "LocalAlloc", "LocalFree", "RtlMoveMemory", "RegGetValueW", "GetSystemPowerStatus", "GetFileAttributesW", "GetModuleFileNameW", "GetSystemWindowsDirectoryW", "CoInitializeEx", "GetCurrentProcessId"]
+        windows: Link { libs: ["ntdll", "shell32", "advapi32", "ole32"], ld_flags: ["-Wl,/DELAYLOAD:shell32.dll", "-Wl,/DELAYLOAD:ole32.dll"] }
+    }
+}

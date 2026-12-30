@@ -4,5 +4,5 @@ Package {
     version: "0.1.0"
     entry: "cli.main"
     caps: [.Stdio, .Env, .Clock, .Process, .Scheduler]
-    deps: [Dep { name: "walk", caps: [.Clock], allow_ffi: true }, Dep { name: "core", caps: [] }]
+    deps: [Dep { name: "walk", caps: [.Clock], allow_ffi: true }, Dep { name: "tidy", caps: [.Clock], allow_ffi: true }, Dep { name: "core", caps: [] }]
 }

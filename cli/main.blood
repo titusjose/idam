@@ -1,13 +1,42 @@
 /// scan FOLDER [FLOOR] [READERS]: prints what a scan finds, as JSON. FLOOR 0 lists every folder.
+/// scan --check FOLDER TITLE: what the button of a step would do, as JSON; changes nothing.
+/// scan --clear FOLDER TITLE [AGE]: does it, in a practice folder only. AGE: seconds to wait in between.
 namespace cli
 
 fn quoted(s: [u16]) -> str { "\"${std.text.replace(std.text.replace(core.plain(s), "\\", "\\\\"), "\"", "\\\"")}\"" }
 fn list(items: Vec<core.Big>) -> str { std.text.join(items.map { b => "[${b.size},${quoted(b.path)}]" }, ",") }
 
+/// The step with this title, or the names of all steps.
+fn act(a: Vec<str>) needs { std.sys.Stdio, std.sys.Process, walk.Disk, tidy.Hand, std.tasks.Tasks } {
+    let root = core.wide(a[1])
+    if a[0] == "--clear" && !tidy.practice(root) { std.sys.Stdio.eprintln("Only in a practice folder, which has a file named .practice in it."); std.sys.Process.exit(2) }
+    let out = ""
+    let c = walk.control()
+    let .Some(t) = walk.scan(root, 0, 50, 4, c) else { return }
+    let steps = core.advice(t, 0)
+    if a.len() < 3 { std.sys.Stdio.write_out("[${std.text.join(steps.map { s => "[\"${s.title}\",${s.size},\"${s.verb}\"]" }, ",")}]\n") catch { _ => () }; return }
+    for s in steps {
+        if s.title != a[2] { continue }
+        if s.job is .Some(job) {
+            let p = tidy.check(job, c)
+            let items = std.text.join(p.items.map { i => "[${quoted(i.path)},${i.size},${i.files},\"${i.why}\",${i.admin}]" }, ",")
+            out = "\"size\":${p.size},\"files\":${p.files},\"stays\":${p.stays},\"admin\":${p.admin},\"close\":[${std.text.join(p.close.map { n => "\"$n\"" }, ",")}],\"notes\":[${std.text.join(p.notes.map { n => "\"$n\"" }, ",")}],\"items\":[$items]"
+            if a[0] == "--clear" {
+                if a.len() > 3 { walk.Disk.rest(((std.num.parse_u64(a[3]) ?? 0) * 1000).to_u32()) }
+                let o = tidy.clear(job, p, c, 0)
+                out = "$out,\"done\":${o.done},\"cleared\":${o.size},\"clearedFiles\":${o.files},\"left\":${o.left},\"note\":\"${o.note}\",\"before\":${o.before},\"after\":${o.after}"
+            }
+        } else { out = "\"why\":\"${s.why}\"" }
+    }
+    std.sys.Stdio.write_out("{$out}\n") catch { _ => () }
+}
+
 pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
     let a = std.os.args()
     if a.is_empty() { std.sys.Stdio.eprintln("Use: scan FOLDER [FLOOR] [READERS]"); std.sys.Process.exit(2) }
-    provide { walk.Disk, std.tasks.PoolTasks } {
+    provide { walk.Disk, tidy.Hand, std.tasks.PoolTasks } {
+        if a[0] == "--admin" { std.sys.Process.exit(tidy.admin(a).to_u8()) }
+        if a[0] == "--check" || a[0] == "--clear" { act(a); return }
         let path = core.wide(a[0])
         let (total, free) = walk.space(path)
         let floor = if a.len() > 1 { (std.num.parse_f64(a[1]) ?? 0.0).to_u64() } else { walk.floor_for(total - free) }

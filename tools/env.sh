@@ -15,5 +15,6 @@ export VCToolsVersion='14.28.29333'
 export VSCMD_ARG_TGT_ARCH='x64'
 export WindowsSdkDir='D:\Windows Kits\10\'
 export WindowsSDKVersion='10.0.19041.0\'
-export BLOOD_JOBS=2 OUT='D:\Tools\blood-out\disk-space'
-mkdir -p /d/Tools/blood-out/disk-space
+# OUT holds the app and nothing else; DEV what is only for building and testing it
+export BLOOD_JOBS=2 OUT='D:\Tools\blood-out\disk-space' DEV='D:\Tools\blood-out\disk-space-dev'
+mkdir -p /d/Tools/blood-out/disk-space /d/Tools/blood-out/disk-space-dev

@@ -1,0 +1,19 @@
+/// What a check found, and what came of clearing.
+namespace core
+
+/// Something that goes or stays. `why`: the reason it stays, empty when it goes.
+pub struct Item { path: Vec<u16>, size: u64, files: u64, why: str = "", admin: bool = false }
+/// `cutoff`: nothing written later than this is removed (Windows' time). `close`: programs to close
+/// first. `count`: things in the Recycle Bin.
+pub struct Plan { items: Vec<Item> = [], size: u64 = 0, files: u64 = 0, stays: u64 = 0, cutoff: u64 = 0, notes: Vec<str> = [], close: Vec<str> = [], admin: bool = false, count: u64 = 0 }
+pub fn Plan.add(mut p: Plan, move i: Item) {
+    if i.why.is_empty() { p.size += i.size; p.files += i.files; if i.admin { p.admin = true } } else { p.stays += i.size }
+    p.items.push(i)
+}
+/// What goes first, then what stays; the biggest first in both.
+pub fn Plan.order(mut p: Plan) {
+    p.items.sort_by { x, y => if x.why.is_empty() != y.why.is_empty() { if x.why.is_empty() { Ordering.Less } else { Ordering.Greater } } else { y.size.cmp(x.size) } }
+}
+/// `left`: files that refused to go. `before`, `after`: free space of the drive. `done`: false when
+/// nothing was done, and `note` says why.
+pub struct Outcome { size: u64 = 0, files: u64 = 0, left: u64 = 0, before: u64 = 0, after: u64 = 0, note: str = "", done: bool = true }

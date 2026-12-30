@@ -119,6 +119,12 @@ test "scan starts once, stops, and a press let go elsewhere does nothing" {
     let r = a.up()
     assert !r.start && r.open is .None
 }
+fn plan_of(n: u64) -> Plan {
+    let p = Plan { cutoff: 1 }
+    for i in 0..n { p.add(Item { path: wide("X:\\cache\\$i"), size: (i + 1) * MB, files: 2, why: if i % 4 == 3 { "used in the last 7 days" } else { "" } }) }
+    p.order()
+    p
+}
 test "a window of any size can be drawn" {
     let a = sample()
     for w in [1.0f64, 300.0, 820.0, 3000.0] { for h in [1.0f64, 200.0, 520.0, 2000.0] { for u in [1.0f64, 1.25, 2.5] { for t in [Tab.Folders, .Files, .Clear, .Missing] {
@@ -128,5 +134,64 @@ test "a window of any size can be drawn" {
         let _ = a.wheel(-3.0)
         let _ = a.key(.End)
         let _ = a.draw()
+        a.asking = true
+        a.dialog.plan = plan_of(400)
+        for g in [Stage.Checking, .Ready, .Working, .Over] { a.dialog.stage = g; let _ = a.draw(); let _ = a.wheel(-3.0); let _ = a.draw() }
+        a.asking = false
     } } } }
+}
+test "patterns: * and ? and capital letters" {
+    assert like(wide("Cache_Data"), "cache_data") && like(wide("chromium-1252"), "chromium*") && like(wide("a.DMP"), "*.dmp") && like(wide("0a"), "??") && like(wide("x"), "*") && like(wide("aXbXc"), "a*x?")
+    assert !like(wide("mcp-chrome"), "chrome*") && !like(wide("0ab"), "??") && !like(wide("a.dmp.txt"), "*.dmp") && !like(wide(""), "?") && !like(wide("_npx"), "_cacache")
+}
+test "the user's own folders are known, whatever is in them" {
+    let root = wide("C:\\")
+    for p in ["C:\\Users\\me\\Documents\\npm-cache", "C:\\Users\\me\\downloads\\x", "C:\\Users\\me\\OneDrive - Work\\pip\\cache", "C:\\Users\\me\\Desktop"] { assert personal(root, wide(p)) }
+    for p in ["C:\\Users\\me\\AppData\\Local\\Temp", "C:\\Users\\me\\.gradle\\caches", "C:\\Windows\\Temp"] { assert !personal(root, wide(p)) }
+}
+test "each rule has a button or a reason, and places for an administrator are fixed" {
+    for r in rules() {
+        assert !r.places.is_empty()
+        if r.why.is_empty() { assert r.how.is_empty() } else { assert !r.how.is_empty() }
+        for p in r.places { if p.admin { assert wide(p.at)[0] == SLASH && !holds(wide(p.at), "*") && holds(wide(p.at), "\\Windows\\") || holds(wide(p.at), "\\ProgramData\\") } }
+    }
+    for t in ["Downloads", "Maven repository", "AI models"] { let ok = false; for r in rules() { if r.title == t && !r.why.is_empty() { ok = true } }; assert ok }
+}
+test "the administrator part gives only fixed places" {
+    let root = wide("C:\\")
+    assert admin_job(1, root, [1]) is .Some(_)                     // \\Windows\\Temp
+    assert admin_job(1, root, [0]) is .None                         // the user's own Temp
+    assert admin_job(1, root, [99]) is .None && admin_job(2, root, [0]) is .None && admin_job(500, root, [0]) is .None && admin_job(1, root, []) is .None
+    if admin_job(DUMP, root, [0]) is .Some(j) { assert plain(j.places[0].path) == "C:\\Windows" && j.places[0].only.len() == 1 && !j.old } else { assert false }
+}
+test "a step is checked, asked about, done, and told" {
+    let a = App.new([Disk { letter: "X:", name: "Test", total: 1000 * MB, free: 200 * MB }], Theme.new(true, 0xFF00FF00))
+    let t = pretend([("X:\\", ["npm-cache", "Downloads"], 0), ("X:\\npm-cache", [], 30 * MB), ("X:\\Downloads", [], 40 * MB)], MB)
+    let d = a.drives[0].clone()
+    a.finished(0, .Some(Report.new(move t, d)))
+    let _ = click(mut a, .Tab { t: .Clear })
+    assert a.begin(0).work is .None && !a.asking                    // Downloads: nothing to press
+    let r = click(mut a, .Do { n: 1 })
+    if r.work is .Some(w) { if w is .Check(j) { assert plain(j.places[0].path) == "X:\\npm-cache" } else { assert false } } else { assert false }
+    assert a.choose(.Yes).work is .None                               // still checking: nothing can be confirmed
+    a.checked(plan_of(4))
+    let _ = a.draw()
+    for s in a.spots { assert s.act == .Yes || s.act == .No }        // what lies behind cannot be pressed
+    assert a.key(.Enter).work is .None && !a.asking                 // Cancel is what Enter means at first
+    let _ = click(mut a, .Do { n: 1 })
+    a.checked(plan_of(4))
+    let r2 = click(mut a, .Yes)
+    if r2.work is .Some(w) { if w is .Clear { plan, .. } { assert plan.size == 6 * MB && plan.stays == 4 * MB } else { assert false } } else { assert false }
+    assert a.begin(1).work is .None
+    a.cleared(Outcome { size: 30 * MB, files: 3, before: 200 * MB, after: 230 * MB })
+    let _ = click(mut a, .No)
+    assert !a.asking && a.drives[0].free == 230 * MB
+    if a.reports[0] is .Some(p) { assert p.steps.len() == 1 && p.steps[0].title == "Downloads" && p.used == 800 * MB } else { assert false }
+}
+test "nothing goes when all of it stays" {
+    let a = sample()
+    a.dialog.stage = .Ready
+    a.asking = true
+    a.dialog.plan.add(Item { path: wide("X:\\c"), size: 5, files: 1, why: "Chrome is open" })
+    assert a.choose(.Yes).work is .None && a.dialog.plan.size == 0 && a.dialog.plan.stays == 5
 }

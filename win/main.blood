@@ -1,6 +1,9 @@
 /// The window for Windows 11: one message loop, and one task that scans. What is shown and what the
 /// mouse and keys do is in core/window.blood.
 ///     disk-space [DRIVE] [--light | --dark]      DRIVE, such as C, is scanned at once
+///     disk-space --practice FOLDER               treats a made-up folder as a drive, for tests
+///     disk-space --admin ...                     clears protected folders, without a window; started by
+///                                                the app itself after Windows has asked the user
 namespace win
 
 @repr(C) @derive(Copy) pub struct WndClass { size: u32, style: u32, proc: std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>, cls_extra: i32, wnd_extra: i32, instance: u64, icon: u64, cursor: u64, brush: u64, menu: u64, name: u64, small_icon: u64 }
@@ -52,8 +55,10 @@ shareable extern service Bell {
 }
 extern service Proc { @c_symbol("ds_wnd_proc") fn address() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64> }
 
-/// Between the window and the scanning task: what to scan, and what came out.
-struct Desk { want: Option<(u64, core.Disk)> = .None, quit: bool = false, done: Option<(u64, Option<core.Report>)> = .None }
+/// What the task behind the window can do, one thing at a time, and what comes back.
+enum Want { Scan { n: u64, d: core.Disk }, Work { w: core.Work } }
+enum Done { Scan { n: u64, r: Option<core.Report> }, Plan { p: core.Plan }, Out { o: core.Outcome } }
+struct Desk { want: Option<Want> = .None, quit: bool = false, done: Option<Done> = .None, hwnd: u64 = 0 }
 /// `asked`: 1 light, 2 dark, 0 as Windows is set.
 struct State { app: core.App, pen: Painter, desk: u64, control: u64, bell: u64, asked: u32, mica: bool = false, painted: bool = false, tracked: bool = false }
 const USERDATA: i32 = -21
@@ -113,6 +118,12 @@ fn launch(hwnd: u64, what: Vec<u16>, select: bool) needs { User } {
     let dir: Vec<u16> = Vec.filled(300, 0u16)
     let n = User.windows(mut dir, 260).to_u64()
     let exe = dir[0..n].to_vec()
+    if core.holds(what, "system:") {              // one of Windows' own windows, named in core/advice.blood
+        exe.append_copy(core.wide("\\System32\\"))
+        exe.append_copy(what[7..what.len()].to_vec())
+        let _ = User.launch(hwnd, text("open"), walk.ended(exe), [0u16], 0, 1)
+        return
+    }
     exe.append_copy(core.wide("\\explorer.exe"))
     let args: Vec<u16> = if select { core.wide("/select,") } else { [] }
     let plain = what[what.len() - 1] == 92 || core.holds(what, "shell:")          // "C:\" in quotes is misread
@@ -127,11 +138,15 @@ fn carry_out(hwnd: u64, a: core.Answer) needs { User, Bell } {
     if a.grab { let _ = User.capture(hwnd) }
     if a.release { let _ = User.release() }
     let state = User.data(hwnd, USERDATA)
+    if a.work is .Some(w) {
+        let _ = std.hot.try_with_box<State, bool>(state) { s => let ok = tell_desk(s.desk, .Some(Want.Work(w.clone())), false, hwnd); if ok { let _ = Bell.ring(s.bell) }; ok }
+        let _ = User.timer(hwnd, 1, 60, 0)
+    }
     if a.start {
         let _ = std.hot.try_with_box_mut<State, bool>(state) { mut s =>
             let n = s.app.cur
             let d = s.app.drives[n].clone()
-            let ok = tell_desk(s.desk, .Some((n, d)), false)
+            let ok = tell_desk(s.desk, .Some(Want.Scan { n, d }), false, hwnd)
             if ok { let _ = Bell.ring(s.bell) }
             ok
         }
@@ -142,46 +157,58 @@ fn carry_out(hwnd: u64, a: core.Answer) needs { User, Bell } {
     if a.open is .Some(what) { launch(hwnd, what, a.select) }
 }
 /// Both boxes are shared with the scanning task, which holds them only for moments.
-fn tell_desk(desk: u64, want: Option<(u64, core.Disk)>, quit: bool) -> bool {
+fn tell_desk(desk: u64, want: Option<Want>, quit: bool, hwnd: u64) -> bool {
     for _ in 0..1000000 {
-        let ok = std.hot.try_with_box_mut<Desk, bool>(desk) { mut d => if !(want is .None) { d.want = want.clone() }; if quit { d.quit = true }; true }
+        let ok = std.hot.try_with_box_mut<Desk, bool>(desk) { mut d => if !(want is .None) { d.want = want.clone() }; if quit { d.quit = true }; d.hwnd = hwnd; true }
         if ok ?? false { return true }
     }
     false
 }
 fn stop_scan(control: u64) { for _ in 0..1000000 { let ok = std.hot.try_with_box_mut<walk.Control, bool>(control) { mut c => c.stop = true; true }; if ok ?? false { return } } }
-/// Ten times a second during a scan.
+/// Some ten times a second while the task is at work.
 fn look_in(hwnd: u64) needs { User } {
     let state = User.data(hwnd, USERDATA)
     let over = std.hot.try_with_box_mut<State, bool>(state) { mut s =>
         let far = std.hot.try_with_box<walk.Control, core.Far>(s.control) { c => core.Far { files: c.files, folders: c.folders, bytes: c.bytes, skipped: c.skipped } }
         if far is .Some(f) { s.app.far = f }
-        let done = std.hot.try_with_box_mut<Desk, Option<(u64, Option<core.Report>)>>(s.desk) { mut d => std.mem.replace(mut d.done, Option<(u64, Option<core.Report>)>.None) }
-        if move done is .Some(x) { if move x is .Some(r) { let (n, report) = move r; s.app.finished(n, move report); true } else { false } } else { false }
+        s.app.beat += 1
+        let done = std.hot.try_with_box_mut<Desk, Option<Done>>(s.desk) { mut d => std.mem.replace(mut d.done, Option<Done>.None) } ?? .None
+        match move done {
+            .Some(x) => { match move x { .Scan { n, r } => s.app.finished(n, move r), .Plan { p } => s.app.checked(move p), .Out { o } => s.app.cleared(move o) }; true }
+            .None => false
+        }
     } ?? false
     if over { let _ = User.stop_timer(hwnd, 1) }
     let _ = User.redraw(hwnd, 0, 0)
 }
-/// The scanning task: sleeps until there is something to scan.
-fn scanner(desk: u64, control: u64, bell: u64) needs { Bell, walk.Disk, std.tasks.Tasks } {
+/// The task behind the window: sleeps until there is something to do.
+fn worker(desk: u64, control: u64, bell: u64) needs { Bell, walk.Disk, tidy.Hand, std.tasks.Tasks } {
     while true {
         let _ = Bell.wait(bell, 0xFFFF_FFFF)
         let quit = std.hot.try_with_box<Desk, bool>(desk) { d => d.quit } ?? false
         if quit { return }
-        let want = std.hot.try_with_box_mut<Desk, Option<(u64, core.Disk)>>(desk) { mut d => std.mem.replace(mut d.want, Option<(u64, core.Disk)>.None) } ?? .None
+        let hwnd = std.hot.try_with_box<Desk, u64>(desk) { d => d.hwnd } ?? 0
+        let want = std.hot.try_with_box_mut<Desk, Option<Want>>(desk) { mut d => std.mem.replace(mut d.want, Option<Want>.None) } ?? .None
         let .Some(job) = move want else { continue }
-        let (n, d) = move job
         let _ = std.hot.try_with_box_mut<walk.Control, bool>(control) { mut c => c.stop = false; c.files = 0; c.folders = 0; c.bytes = 0; c.skipped = 0; true }
-        let root = core.wide("${d.letter}\\")
-        let readers = std.num.clamp(std.tasks.Tasks.width(), 2, 8)
-        let tree = walk.scan(root, walk.floor_for(d.total - d.free), 200, readers, control)
-        let report: Option<core.Report> = if move tree is .Some(t) { .Some(core.Report.new(move t, d)) } else { .None }
-        let out = Option.Some((n, move report))
+        let out: Option<Done> = match job {
+            .Scan { n, d } => {
+                let readers = std.num.clamp(std.tasks.Tasks.width(), 2, 8)
+                let tree = walk.scan(d.root, walk.floor_for(d.total - d.free), 200, readers, control)
+                let report: Option<core.Report> = if move tree is .Some(t) { .Some(core.Report.new(move t, d)) } else { .None }
+                .Some(Done.Scan { n, r: move report })
+            }
+            .Work(w) => match w {
+                .Check(j) => .Some(Done.Plan(tidy.check(j, control)))
+                .Clear { job, plan } => .Some(Done.Out(tidy.clear(job, plan, control, hwnd)))
+                .Wake(root) => .Some(Done.Out(tidy.sleep(root, true, hwnd)))
+            }
+        }
         let _ = std.hot.with_box_mut<Desk, bool>(desk) { mut k => k.done = move out; true }
     }
 }
 fn on_key(w: u64, ctrl: bool, shift: bool) -> Option<core.Key> {
-    match w { 0x26 => .Some(.Up), 0x28 => .Some(.Down), 0x0D | 0x20 | 0x27 => .Some(.Enter), 0x08 | 0x25 => .Some(.Back), 0x1B => .Some(.Escape), 0x74 => .Some(.Again), 0x09 => .Some(if shift { .LastTab } else { .NextTab }), 0x21 => .Some(.PageUp), 0x22 => .Some(.PageDown), 0x24 => .Some(.Home), 0x23 => .Some(.End), _ => .None }
+    match w { 0x26 => .Some(.Up), 0x28 => .Some(.Down), 0x0D => .Some(if ctrl { .Act } else { .Enter }), 0x20 | 0x27 => .Some(.Enter), 0x08 | 0x25 => .Some(.Back), 0x1B => .Some(.Escape), 0x74 => .Some(.Again), 0x09 => .Some(if shift { .LastTab } else { .NextTab }), 0x21 => .Some(.PageUp), 0x22 => .Some(.PageDown), 0x24 => .Some(.Home), 0x23 => .Some(.End), _ => .None }
 }
 
 @c_fn("ds_wnd_proc")
@@ -233,13 +260,21 @@ pub fn wnd_proc(hwnd: u64, msg: u32, w: u64, l: i64) -> i64 {
 }
 
 pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process } {
-    provide { User, Proc, Bell, Draw, walk.Disk, std.tasks.PoolTasks } {
+    provide { User, Proc, Bell, Draw, walk.Disk, tidy.Hand, std.tasks.PoolTasks } {
+        let given = std.os.args()
+        if !given.is_empty() && given[0] == "--admin" { std.sys.Process.exit(tidy.admin(given).to_u8()) }
         let asked: u32 = 0
         let first: Option<u8> = .None
-        for a in std.os.args() { if a == "--light" { asked = 1 } else if a == "--dark" { asked = 2 } else if !a.is_empty() { first = .Some(a.byte(0) & 0xDF) } }
+        let practice = ""
+        for i in 0..given.len() { let a = given[i]; if a == "--practice" { if i + 1 < given.len() { practice = given[i + 1].clone() } } else if i > 0 && given[i - 1] == "--practice" { continue } else if a == "--light" { asked = 1 } else if a == "--dark" { asked = 2 } else if !a.is_empty() { first = .Some(a.byte(0) & 0xDF) } }
         let _ = User.dpi_aware(-4)
         let list: Vec<core.Disk> = []
-        for d in walk.drives() { let (table, aside) = walk.overhead(d.root); list.push(core.Disk { letter: core.plain(d.root[0..2]), name: d.name.clone(), total: d.total, free: d.free, table, aside }) }
+        if !practice.is_empty() {
+            let root = core.wide(practice)
+            if !tidy.practice(root) { std.sys.Stdio.eprintln("A practice folder has a file named .practice in it."); std.sys.Process.exit(2) }
+            let (_, free) = walk.space(root)
+            list.push(core.Disk { letter: "Practice", name: "folder", total: free + 8_589_934_592, free, root })
+        } else { for d in walk.drives() { let (table, aside) = walk.overhead(d.root); list.push(core.Disk { letter: core.plain(d.root[0..2]), name: d.name.clone(), total: d.total, free: d.free, table, aside, root: d.root.clone() }) } }
         let ui = User.system_dpi().to_f64() / 96.0
         let app = core.App.new(move list, theme(dark_now(asked)))
         for n in 0..app.drives.len() { if first is .Some(c) { if app.drives[n].letter.byte(0) == c { app.cur = n } } }
@@ -259,7 +294,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process } {
         let _ = User.place(hwnd, 0, 0, 0, (1000.0 * ui).to_i32() + 1, (720.0 * ui).to_i32(), 0x16)
         let _ = User.show(hwnd, 5)
         scope {
-            let task = fork { scanner(desk, control, bell) }
+            let task = fork { worker(desk, control, bell) }
             if !(first is .None) { let a = std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.key(.Again) }; if a is .Some(x) { carry_out(hwnd, x) } }
             let told = false
             let m = Message {}
@@ -269,7 +304,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process } {
                 if !told && (std.hot.try_with_box<State, bool>(state) { s => s.painted } ?? false) { told = true; std.sys.Stdio.write_out("painted\n") catch { _ => () } }
             }
             stop_scan(control)
-            let _ = tell_desk(desk, .None, true)
+            let _ = tell_desk(desk, .None, true, 0)
             let _ = Bell.ring(bell)
             std.tasks.Task.join_ok(move task)
         }

@@ -1,0 +1,484 @@
+/// Rules that hold for everything removed here:
+/// - only names that a rule in core/advice.blood lists, inside folders that the scan found;
+/// - never through a link: a link is removed as a link, or left;
+/// - each file is opened first, and Windows is asked where it really is; outside the folder, it stays;
+/// - nothing written after the check, nothing in the user's own folders, nothing inside a git project;
+/// - programs that own a folder must be closed, and what runs from a folder keeps it.
+namespace tidy
+
+pub shareable extern service Hand {
+    fn set(h: u64, kind: u32, @ptr v: [u32], n: u32) -> i32 = "SetFileInformationByHandle"
+    fn name(h: u64, @ptr mut to: [u16], n: u32, how: u32) -> u32 = "GetFinalPathNameByHandleW"
+    fn now(mut t: u64) = "GetSystemTimeAsFileTime"
+    fn processes(what: u32, pid: u32) -> u64 = "CreateToolhelp32Snapshot"
+    fn first(h: u64, @ptr mut e: [u8]) -> i32 = "Process32FirstW"
+    fn next(h: u64, @ptr mut e: [u8]) -> i32 = "Process32NextW"
+    fn process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess"
+    fn image(h: u64, how: u32, @ptr mut to: [u16], mut n: u32) -> i32 = "QueryFullProcessImageNameW"
+    fn users(h: u64, @ptr mut status: [u8], @ptr mut to: [u8], n: u32, kind: u32) -> i32 = "NtQueryInformationFile"
+    fn read(h: u64, @ptr mut to: [u8], n: u32, mut got: u32, later: u64) -> i32 = "ReadFile"
+    fn bin(@ptr root: [u16], @ptr mut info: [u8]) -> i32 = "SHQueryRecycleBinW"
+    fn empty(hwnd: u64, @ptr root: [u16], how: u32) -> i32 = "SHEmptyRecycleBinW"
+    fn launch(@ptr mut info: [u64]) -> i32 = "ShellExecuteExW"
+    fn wait(h: u64, ms: u32) -> u32 = "WaitForSingleObject"
+    fn code(h: u64, mut c: u32) -> i32 = "GetExitCodeProcess"
+    fn room(how: u32, n: u64) -> u64 = "LocalAlloc"
+    fn give(p: u64) -> u64 = "LocalFree"
+    fn put(to: u64, @ptr from: [u16], bytes: u64) = "RtlMoveMemory"
+    fn setting(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, mut to: u32, mut bytes: u32) -> i32 = "RegGetValueW"
+    fn power(@ptr mut to: [u8]) -> i32 = "GetSystemPowerStatus"
+    fn attributes(@ptr path: [u16]) -> u32 = "GetFileAttributesW"
+    fn me(module: u64, @ptr mut to: [u16], n: u32) -> u32 = "GetModuleFileNameW"
+    fn my_number() -> u32 = "GetCurrentProcessId"
+    fn windows(@ptr mut to: [u16], n: u32) -> u32 = "GetSystemWindowsDirectoryW"
+    fn com(none: u64, how: u32) -> i32 = "CoInitializeEx"
+}
+const BAD: u64 = 0xFFFF_FFFF_FFFF_FFFF
+const WEEK: u64 = 6_048_000_000_000             // in Windows' units of 100 ns
+const DEEP: u32 = 120
+
+fn text(s: str) -> Vec<u16> { walk.ended(core.wide(s)) }
+fn join(folder: Vec<u16>, name: Vec<u16>) -> Vec<u16> { let p = folder.clone(); if !p.is_empty() && p[p.len() - 1] != 92 { p.push(92) }; p.append_copy(name); p }
+fn raw(path: Vec<u16>) -> Vec<u16> { let o: Vec<u16> = [92, 92, 63, 92]; o.append_copy(path); o.push(0); o }
+fn upto(s: Vec<u16>) -> Vec<u16> { let n: u64 = 0; while n < s.len() && s[n] != 0 { n += 1 }; s[0..n].to_vec() }
+fn starts(p: Vec<u16>, with_: Vec<u16>) -> bool { p.len() >= with_.len() && core.same(p[0..with_.len()], with_) }
+/// Inside a folder, at any depth; the folder itself is not.
+fn inside(p: Vec<u16>, folder: Vec<u16>) -> bool { let f = folder.clone(); if f.is_empty() { return false }; if f[f.len() - 1] != 92 { f.push(92) }; p.len() > f.len() && starts(p, f) }
+
+/// Where an open file really is.
+fn place_of(h: u64) -> Vec<u16> needs { Hand } {
+    let to: Vec<u16> = Vec.filled(1024, 0u16)
+    let n = Hand.name(h, mut to, 1024, 0).to_u64()
+    if n >= 1024 { to = Vec.filled(n + 1, 0u16); n = Hand.name(h, mut to, (n + 1).to_u32(), 0).to_u64() }
+    if n < 5 || n >= to.len() { return [] }
+    to[4..n].to_vec()                             // without \\?\
+}
+fn real(path: Vec<u16>) -> Vec<u16> needs { walk.Disk, Hand } {
+    let h = walk.Disk.open(raw(path), 0x80, 7, 0, 3, 0x0220_0000, 0)
+    if h == BAD { return [] }
+    let p = place_of(h)
+    let _ = walk.Disk.close(h)
+    p
+}
+
+struct Entry { name: Vec<u16>, dir: bool, link: bool, size: u64, time: u64, id: u64 }
+/// What is directly in a folder, or Windows' error number.
+fn entries(path: Vec<u16>, mut buf: Vec<u8>) -> (Vec<Entry>, u32) needs { walk.Disk } {
+    let out: Vec<Entry> = []
+    let h = walk.Disk.open(raw(path), 1, 7, 0, 3, 0x0220_0000, 0)
+    if h == BAD { return (out, std.num.max(walk.Disk.error(), 1)) }
+    let why: u32 = 0
+    while true {
+        if walk.Disk.list(h, 10, mut buf, 65536) == 0 { let e = walk.Disk.error(); if e != 18 { why = std.num.max(e, 1) }; break }
+        let at: u64 = 0
+        while true {
+            let next = std.bytes.load_u32_le(buf, at).to_u64()
+            let attr = std.bytes.load_u32_le(buf, at + 56)
+            let len = std.bytes.load_u32_le(buf, at + 60).to_u64() / 2
+            let name: Vec<u16> = Vec.with_capacity(len)
+            for k in 0..len { name.push(std.bytes.load_u16_le(buf, at + 104 + k * 2)) }
+            if !(name[0] == 46 && (len == 1 || (len == 2 && name[1] == 46))) {
+                let size = std.bytes.load_u64_le(buf, at + 48)
+                if attr & 0xA00 != 0 && attr & 0x10 == 0 {            // compressed or sparse
+                    let high: u32 = 0
+                    let low = walk.Disk.on_disk(raw(join(path, name)), mut high)
+                    if low != 0xFFFF_FFFF { size = high.to_u64() << 32 | low.to_u64() }
+                }
+                if size < 1024 || attr & 0x10 != 0 { size = 0 }
+                out.push(Entry { name, dir: attr & 0x10 != 0, link: attr & 0x400 != 0 && std.bytes.load_u32_le(buf, at + 64) & 0x2000_0000 != 0, size, time: std.num.max(std.bytes.load_u64_le(buf, at + 8), std.bytes.load_u64_le(buf, at + 24)), id: std.bytes.load_u64_le(buf, at + 96) })
+            }
+            if next == 0 { break }
+            at += next
+        }
+    }
+    let _ = walk.Disk.close(h)
+    (out, why)
+}
+
+/// One walk through a folder, to add it up or to remove it. `base`: where everything removed must be.
+struct Sweep { control: u64, cutoff: u64, base: Vec<u16>, names: bool, buf: Vec<u8>, seen: Map<u64, u32>, files: u64 = 0, size: u64 = 0, left: u64 = 0, newest: u64 = 0, big: Vec<core.Big> = [], turns: u64 = 0, all_files: u64 = 0, all_size: u64 = 0, removing: bool = false, gone: u64 = 0, gone_size: u64 = 0, stop: bool = false }
+fn Sweep.new(control: u64, cutoff: u64) -> Sweep { Sweep { control, cutoff, base: [], names: false, buf: Vec.filled(65536, 0u8), seen: Map.new() } }
+fn Sweep.again(mut s: Sweep) { s.files = 0; s.size = 0; s.newest = 0 }
+fn Sweep.count(mut s: Sweep, size: u64) {
+    s.files += 1
+    s.size += size
+    s.all_files += 1
+    s.all_size += size
+    s.tell()
+}
+/// Shows how far it is, now and then, and hears whether to stop.
+fn Sweep.tell(mut s: Sweep) {
+    s.turns += 1
+    if s.turns % 32 != 0 { return }
+    let files = if s.removing { s.gone } else { s.all_files }
+    let bytes = if s.removing { s.gone_size } else { s.all_size }
+    let stop = std.hot.try_with_box_mut<walk.Control, bool>(s.control) { mut c => c.files = files; c.bytes = bytes; c.stop } ?? false
+    if stop { s.stop = true }
+}
+/// How many names a file has.
+fn names_of(path: Vec<u16>) -> u32 needs { walk.Disk } {
+    let h = walk.Disk.open(raw(path), 0x80, 7, 0, 3, 0x0220_0000, 0)
+    if h == BAD { return 1 }
+    let info: Vec<u8> = Vec.filled(24, 0u8)
+    let ok = walk.Disk.list(h, 1, mut info, 24) != 0
+    let _ = walk.Disk.close(h)
+    if ok { std.bytes.load_u32_le(info, 16) } else { 1 }
+}
+/// Adds up one file. A file with more names frees its space only when all of them go.
+fn Sweep.look(mut s: Sweep, path: Vec<u16>, e: Entry) needs { walk.Disk } {
+    s.newest = std.num.max(s.newest, e.time)
+    if s.names && e.size > 0 && !e.link {
+        let n = names_of(path)
+        if n > 1 {
+            let met = (s.seen.lookup(e.id) ?? 0) + 1
+            s.seen.insert(e.id, met)
+            s.count(if met == n { e.size } else { 0 })
+            return
+        }
+    }
+    s.count(if e.link { 0 } else { e.size })
+    if e.size >= 65536 {
+        let at = s.big.len()
+        while at > 0 && s.big[at - 1].size < e.size { at -= 1 }
+        if at < 40 { s.big.insert(at, core.Big { size: e.size, path: path.clone() }) catch { _ => () }; s.big.truncate(40) }
+    }
+}
+/// Removes one file, link or empty folder, by its open handle, after asking where it really is. Gives
+/// the space that came free, or `.None`.
+fn erase(path: Vec<u16>, base: Vec<u16>) -> Option<u64> needs { walk.Disk, Hand } {
+    let h = walk.Disk.open(raw(path), 0x1_0080, 7, 0, 3, 0x0220_0000, 0)
+    if h == BAD { return .None }
+    let ok = inside(place_of(h), base)
+    let size: u64 = 0
+    if ok {
+        let info: Vec<u8> = Vec.filled(24, 0u8)
+        if walk.Disk.list(h, 1, mut info, 24) != 0 && std.bytes.load_u32_le(info, 16) == 1 { size = std.bytes.load_u64_le(info, 0) }
+        // 0x13: remove at once, read-only files too; older or other file systems know only the plain way
+        ok = Hand.set(h, 21, [0x13u32], 4) != 0 || Hand.set(h, 4, [1u32], 1) != 0
+    }
+    let _ = walk.Disk.close(h)
+    if ok { .Some(if size < 1024 { 0 } else { size }) } else { .None }
+}
+fn Sweep.drop(mut s: Sweep, path: Vec<u16>, e: Entry) needs { walk.Disk, Hand } {
+    if e.time > s.cutoff { s.left += 1; return }
+    if erase(path, s.base) is .Some(n) { s.gone += 1; s.gone_size += n } else { s.left += 1 }
+    s.tell()
+}
+fn Sweep.walk(mut s: Sweep, path: Vec<u16>, remove: bool, deep: u32) needs { walk.Disk, Hand } {
+    let (list, why) = entries(path, mut s.buf)
+    if why != 0 || deep > DEEP { s.left += 1; s.newest = std.num.max(s.newest, if deep > DEEP { std.u64.MAX } else { 0 }) }
+    if deep > DEEP { return }
+    for e in list {
+        if s.stop { return }
+        let p = join(path, e.name)
+        if e.dir && !e.link {
+            s.newest = std.num.max(s.newest, e.time)
+            s.walk(p, remove, deep + 1)
+            if remove && !s.stop && e.time <= s.cutoff { let _ = erase(p, s.base) }          // refuses while something is left inside
+        } else if remove { s.drop(p, e) } else { s.look(p, e) }
+    }
+}
+
+/// Running programs: their number, name and, where it may be known, their file.
+struct Running { pid: u32, name: Vec<u16>, path: Vec<u16> }
+fn running() -> Vec<Running> needs { walk.Disk, Hand } {
+    let out: Vec<Running> = []
+    let h = Hand.processes(2, 0)
+    if h == BAD { return out }
+    let e: Vec<u8> = Vec.filled(568, 0u8)
+    e[0] = 0x38                                       // its size, 568
+    e[1] = 2
+    let ok = Hand.first(h, mut e) != 0
+    while ok {
+        let pid = std.bytes.load_u32_le(e, 8)
+        let name: Vec<u16> = []
+        for k in 0..260u64 { let c = std.bytes.load_u16_le(e, 44 + k * 2); if c == 0 { break }; name.push(c) }
+        let path: Vec<u16> = []
+        let p = Hand.process(0x1000, 0, pid)
+        if p != 0 {
+            let to: Vec<u16> = Vec.filled(1024, 0u16)
+            let n: u32 = 1024
+            if Hand.image(p, 0, mut to, mut n) != 0 { path = to[0..n.to_u64()].to_vec() }
+            let _ = walk.Disk.close(p)
+        }
+        out.push(Running { pid, name, path })
+        ok = Hand.next(h, mut e) != 0
+    }
+    let _ = walk.Disk.close(h)
+    out
+}
+/// Names of programs that have some of these files open.
+fn users_of(files: Vec<core.Big>, run: Vec<Running>) -> Vec<str> needs { walk.Disk, Hand } {
+    let out: Vec<str> = []
+    let to: Vec<u8> = Vec.filled(1024, 0u8)
+    let status: Vec<u8> = Vec.filled(16, 0u8)
+    let me = Hand.my_number()                  // has each file open just now, to ask
+    for f in files {
+        let h = walk.Disk.open(raw(f.path), 0x80, 7, 0, 3, 0x0220_0000, 0)
+        if h == BAD { continue }
+        if Hand.users(h, mut status, mut to, 1024, 47) == 0 {              // FileProcessIdsUsingFileInformation
+            let n = std.num.min(std.bytes.load_u32_le(to, 0).to_u64(), 100)
+            for k in 0..n { let pid = std.bytes.load_u64_le(to, 8 + k * 8); for r in run { if r.pid.to_u64() == pid && r.pid != me { let s = core.plain(r.name); if !out.contains(s) { out.push(s) } } } }
+        }
+        let _ = walk.Disk.close(h)
+    }
+    out
+}
+/// A folder with .git in it, between the root and the place; the user's home folder does not count.
+fn in_project(root: Vec<u16>, path: Vec<u16>) -> bool needs { Hand } {
+    let parts = core.below(root, path)
+    let at = root.clone()
+    for i in 0..parts.len() {
+        at = join(at, parts[i])
+        if i < 2 && core.same(parts[0], core.wide("Users")) { continue }
+        if Hand.attributes(raw(join(at, core.wide(".git")))) != 0xFFFF_FFFF { return true }
+    }
+    false
+}
+
+/// Goes through one place. Without `remove` it only fills `plan`; with it, what may go is removed as well.
+fn visit(job: core.Job, p: core.Place, run: Vec<Running>, remove: bool, mut s: Sweep, mut plan: core.Plan) needs { walk.Disk, Hand } {
+    let why: str = p.leave.clone()
+    let root = real(job.root)
+    let want = root.clone()
+    for part in core.below(job.root, p.path) { want = join(want, part) }
+    let base = real(p.path)
+    if base.is_empty() { return }                               // gone, or closed to us
+    if root.is_empty() || !core.same(base, want) { why = "stands for another place" }
+    if core.personal(job.root, p.path) { why = "among your own files" }
+    if why.is_empty() && in_project(job.root, p.path) { why = "inside one of your projects" }
+    if why.is_empty() {
+        let owners = core.owners_of(p.path)
+        if owners.is_empty() && core.holds(p.path, "\\User Data\\") { why = "not known which browser this belongs to" }
+        for o in owners { for r in run { if core.same(r.name, core.wide(o.0)) { why = "${o.1} is open"; if !plan.close.contains(o.1) { plan.close.push(o.1.clone()) }; break } } }
+    }
+    s.base = base
+    s.names = core.holds(p.path, "uv\\cache")
+    if !why.is_empty() {
+        s.again()
+        s.walk(p.path, false, 0)
+        if s.files > 0 { plan.add(core.Item { path: p.path.clone(), size: s.size, files: s.files, why }) }
+        return
+    }
+    let (list, _) = entries(p.path, mut s.buf)
+    for e in list {
+        if s.stop { return }
+        let fits = false
+        for o in p.only { if core.like(e.name, o) { fits = true } }
+        if !fits { continue }
+        let at = join(p.path, e.name)
+        s.again()
+        if e.dir && !e.link { s.newest = e.time; let left = s.left; s.walk(at, false, 0); s.left = left } else { s.look(at, e) }
+        let stay: str = if e.link { "a link to another place" } else if job.old && s.newest > s.cutoff { "used in the last 7 days" } else { "" }
+        for r in run { if inside(r.path, at) || core.same(r.path, at) { stay = "${core.plain(r.name)} runs from here"; break } }
+        if s.files == 0 && stay.is_empty() && !job.old { continue }
+        let item = core.Item { path: at.clone(), size: s.size, files: s.files, why: stay, admin: p.admin }
+        let go = item.why.is_empty()
+        plan.add(item)
+        if !remove || !go { continue }
+        if e.dir { s.walk(at, true, 0); if !p.keep && !s.stop { let _ = erase(at, s.base) } } else { s.drop(at, e) }
+    }
+}
+fn now() -> u64 needs { Hand } { let t: u64 = 0; Hand.now(mut t); t }
+
+/// Looks at what a step would do. Changes nothing.
+pub fn check(job: core.Job, control: u64) -> core.Plan needs { walk.Disk, Hand } {
+    let plan = core.Plan { cutoff: if job.old { now() - WEEK } else { now() } }
+    match job.how {
+        .Folders => {
+            let run = running()
+            let s = Sweep.new(control, plan.cutoff)
+            for p in job.places { visit(job, p, run, false, mut s, mut plan) }
+            let going: Vec<core.Big> = []
+            for b in s.big { for i in plan.items { if i.why.is_empty() && (core.same(b.path, i.path) || inside(b.path, i.path)) { going.push(b.clone()); break } } }
+            let users = users_of(going, run)
+            if !users.is_empty() { plan.notes.push("In use now by ${std.text.join(users, ", ")}. Files that a program holds open stay.") }
+        }
+        .Bin => check_bin(job, mut plan)
+        .Sleep => check_sleep(job, mut plan)
+    }
+    plan.order()
+    plan
+}
+/// A made-up drive for tests is a folder with a file named .practice in it.
+pub fn practice(root: Vec<u16>) -> bool needs { Hand } { !is_drive(root) && Hand.attributes(raw(join(root, core.wide(".practice")))) != 0xFFFF_FFFF }
+fn is_drive(root: Vec<u16>) -> bool { root.len() == 3 && root[1] == 58 && root[2] == 92 }
+
+/// The Recycle Bin keeps a small file next to each thing in it, with its old place and size.
+fn check_bin(job: core.Job, mut plan: core.Plan) needs { walk.Disk, Hand } {
+    let buf: Vec<u8> = Vec.filled(65536, 0u8)
+    let (owners, _) = entries(join(job.root, core.wide("$$Recycle.Bin")), mut buf)
+    for o in owners {
+        if !o.dir || o.link { continue }
+        let dir = join(join(job.root, core.wide("$$Recycle.Bin")), o.name)
+        let (list, _) = entries(dir, mut buf)
+        for e in list {
+            if e.dir || e.name.len() < 3 || e.name[0] != 36 || e.name[1] != 73 { continue }          // $I...
+            let h = walk.Disk.open(raw(join(dir, e.name)), 0x8000_0000, 7, 0, 3, 0x0020_0000, 0)
+            if h == BAD { continue }
+            let got: u32 = 0
+            let ok = Hand.read(h, mut buf, 65536, mut got, 0) != 0
+            let _ = walk.Disk.close(h)
+            if !ok || got < 30 { continue }
+            let from: u64 = if std.bytes.load_u64_le(buf, 0) == 2 { 28 } else { 24 }
+            let path: Vec<u16> = []
+            let k = from
+            while k + 1 < got.to_u64() { let c = std.bytes.load_u16_le(buf, k); if c == 0 { break }; path.push(c); k += 2 }
+            plan.add(core.Item { path, size: std.bytes.load_u64_le(buf, 8), files: 1 })
+        }
+    }
+    plan.count = plan.items.len()
+    if is_drive(job.root) {
+        let (size, count) = bin_of(job.root)
+        if count < plan.count { plan.count = count }
+        plan.size = size
+        plan.files = count
+        plan.notes.push("Only the bin of ${core.plain(job.root[0..2])} is emptied.")
+    }
+}
+fn bin_of(root: Vec<u16>) -> (u64, u64) needs { Hand } {
+    let info: Vec<u8> = Vec.filled(24, 0u8)
+    info[0] = 24
+    if Hand.bin(walk.ended(root), mut info) != 0 { return (0, 0) }
+    (std.bytes.load_u64_le(info, 8), std.bytes.load_u64_le(info, 16))
+}
+fn sleep_file(root: Vec<u16>) -> Vec<u16> { join(root, core.wide("hiberfil.sys")) }
+fn size_of(path: Vec<u16>) -> u64 needs { walk.Disk } { let high: u32 = 0; let low = walk.Disk.on_disk(raw(path), mut high); if low == 0xFFFF_FFFF { 0 } else { high.to_u64() << 32 | low.to_u64() } }
+fn machine(key: str, name: str) -> u32 needs { Hand } { let v: u32 = 0; let n: u32 = 4; if Hand.setting(0xFFFF_FFFF_8000_0002, text(key), text(name), 0x10, 0, mut v, mut n) != 0 { 0 } else { v } }
+fn check_sleep(job: core.Job, mut plan: core.Plan) needs { walk.Disk, Hand } {
+    let file = sleep_file(job.root)
+    let size = size_of(file)
+    if size == 0 { plan.notes.push("Hibernation is already off."); return }
+    plan.add(core.Item { path: file, size, files: 1, admin: true })
+    plan.notes.push("This runs Windows' own command:  powercfg /h off")
+    if machine("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled") != 0 { plan.notes.push("Fast Startup is on now. Without it, starting the computer takes a little longer.") }
+    let power: Vec<u8> = Vec.filled(12, 0u8)
+    if Hand.power(mut power) != 0 && power[1] & 128 == 0 { plan.notes.push("This computer has a battery. If it runs empty during sleep, unsaved work is lost.") }
+}
+
+/// Starts a program and waits for it; `as_admin`: Windows asks the user first. `.None` when refused.
+fn start(hwnd: u64, as_admin: bool, file: Vec<u16>, args: str) -> Option<u32> needs { walk.Disk, Hand } {
+    let parts: Vec<Vec<u16>> = [text(if as_admin { "runas" } else { "open" }), walk.ended(file), text(args)]
+    let at: Vec<u64> = []
+    for p in parts { let m = Hand.room(0x40, p.len() * 2); if m == 0 { return .None }; Hand.put(m, p, p.len() * 2); at.push(m) }
+    let _ = Hand.com(0, 6)
+    // SHELLEXECUTEINFOW: 112 bytes; keep the process, wait for the start, no error boxes
+    let info: Vec<u64> = Vec.filled(14, 0u64)
+    info[0] = 112u64 | 0x540u64 << 32
+    info[1] = hwnd
+    info[2] = at[0]
+    info[3] = at[1]
+    info[4] = at[2]
+    let ok = Hand.launch(mut info) != 0
+    for m in at { let _ = Hand.give(m) }
+    if !ok || info[13] == 0 { return .None }
+    let _ = Hand.wait(info[13], 0xFFFF_FFFF)
+    let code: u32 = 1
+    let _ = Hand.code(info[13], mut code)
+    let _ = walk.Disk.close(info[13])
+    .Some(code)
+}
+/// Switches hibernation on or off.
+pub fn sleep(root: Vec<u16>, on: bool, hwnd: u64) -> core.Outcome needs { walk.Disk, Hand } {
+    let (_, before) = walk.space(root)
+    let file = sleep_file(root)
+    let size = size_of(file)
+    let o = core.Outcome { before }
+    if is_drive(root) {
+        let dir: Vec<u16> = Vec.filled(300, 0u16)
+        let _ = Hand.windows(mut dir, 260)
+        let code = start(hwnd, true, join(upto(dir), core.wide("System32\\powercfg.exe")), if on { "/h on" } else { "/h off" })
+        if code is .None { o.done = false; o.note = "Windows did not get your permission, so nothing was changed." }
+        else if code != .Some(0) { o.done = false; o.note = "powercfg reported an error, so hibernation may be as it was." }
+    } else if !on { let _ = erase(file, real(root)) }              // a made-up drive has no hibernation, only the file
+    let (_, after) = walk.space(root)
+    o.after = after
+    if o.done && !on && size_of(file) == 0 { o.size = size; o.files = 1 }
+    if o.done && on { o.note = "Hibernation is on again." }
+    if o.done && !on && size_of(file) != 0 { o.left = 1; o.note = "The file is still there. Windows may remove it at the next restart." }
+    o
+}
+/// Does what `check` showed, and nothing that came up later.
+pub fn clear(job: core.Job, seen: core.Plan, control: u64, hwnd: u64) -> core.Outcome needs { walk.Disk, Hand } {
+    if job.how == .Sleep { return sleep(job.root, false, hwnd) }
+    let (_, before) = walk.space(job.root)
+    let o = core.Outcome { before }
+    if job.how == .Bin {
+        if is_drive(job.root) {
+            let (size, count) = bin_of(job.root)
+            if count != seen.files { o.done = false; o.note = "The bin has changed since the check. Check again to see what is in it now." }
+            else {
+                let _ = Hand.com(0, 6)
+                let _ = Hand.empty(0, walk.ended(job.root), 7)           // no questions, no window, no sound: asked already
+                let (size2, count2) = bin_of(job.root)
+                o.size = if size > size2 { size - size2 } else { 0 }
+                o.files = if count > count2 { count - count2 } else { 0 }
+                o.left = count2
+            }
+        } else {
+            let s = Sweep.new(control, seen.cutoff)
+            let p = join(job.root, core.wide("$$Recycle.Bin"))
+            s.base = real(p)
+            s.removing = true
+            s.walk(p, true, 0)
+            o.size = s.gone_size; o.files = s.gone; o.left = s.left
+        }
+    } else {
+        let run = running()
+        let s = Sweep.new(control, seen.cutoff)
+        let gone = core.Plan {}
+        s.removing = true
+        for p in job.places { if !p.admin { visit(job, p, run, true, mut s, mut gone) } }
+        o.size = s.gone_size
+        o.files = s.gone
+        o.left = s.left
+        if seen.admin && !s.stop { clear_as_admin(job, seen, run, hwnd, control, mut o) }
+        if s.stop { o.note = "Stopped. What was removed until then stays removed." }
+    }
+    let (_, after) = walk.space(job.root)
+    o.after = after
+    o
+}
+/// What is there before less what is there after: that is what went.
+fn left_in(job: core.Job, which: Vec<core.Place>, run: Vec<Running>, cutoff: u64, control: u64) -> (u64, u64) needs { walk.Disk, Hand } {
+    let s = Sweep.new(control, cutoff)
+    let plan = core.Plan {}
+    for p in which { visit(job, p, run, false, mut s, mut plan) }
+    (plan.size, plan.files)
+}
+fn clear_as_admin(job: core.Job, seen: core.Plan, run: Vec<Running>, hwnd: u64, control: u64, mut o: core.Outcome) needs { walk.Disk, Hand } {
+    let which: Vec<core.Place> = []
+    for p in job.places { if p.admin { for i in seen.items { if i.admin && i.why.is_empty() && inside(i.path, p.path) { which.push(p.clone()); break } } } }
+    if which.is_empty() { return }
+    let (size, files) = left_in(job, which, run, seen.cutoff, control)
+    let me: Vec<u16> = Vec.filled(1024, 0u16)
+    let _ = Hand.me(0, mut me, 1023)
+    let nth = std.text.join(which.map { p => "${p.nth}" }, ",")
+    let root = job.root.clone()
+    if root[root.len() - 1] == 92 { root.push(46) }               // C:\. : a \ before the quote would swallow it
+    let code = start(hwnd, is_drive(job.root), upto(me), "--admin ${job.rule} $nth ${seen.cutoff} \"${core.plain(root)}\"")
+    if code is .None { o.note = "Windows did not get your permission, so the protected folders were left as they are."; if o.files == 0 { o.done = false }; return }
+    let (size2, files2) = left_in(job, which, run, seen.cutoff, control)
+    o.size += if size > size2 { size - size2 } else { 0 }
+    o.files += if files > files2 { files - files2 } else { 0 }
+    o.left += files2
+}
+/// The part that runs as administrator: `--admin RULE PLACES CUTOFF ROOT`. It takes no paths to clear,
+/// only numbers of places that are fixed in core/advice.blood.
+pub fn admin(args: Vec<str>) -> u32 needs { walk.Disk, Hand } {
+    if args.len() != 5 { return 3 }
+    let rule = std.num.parse_u64(args[1]) ?? std.u64.MAX
+    let which: Vec<u64> = []
+    for n in args[2].split(",") { which.push(std.num.parse_u64(n) ?? std.u64.MAX) }
+    let cutoff = std.num.parse_u64(args[3]) ?? 0
+    let root = core.wide(args[4])
+    if root.len() == 4 && root[2] == 92 && root[3] == 46 { root.truncate(3) }
+    if cutoff == 0 || cutoff > now() { return 3 }
+    let .Some(job) = core.admin_job(rule, root, which) else { return 3 }
+    let run = running()
+    let s = Sweep.new(walk.control(), cutoff)
+    s.removing = true
+    let plan = core.Plan {}
+    for p in job.places { visit(job, p, run, true, mut s, mut plan) }
+    if s.left > 0 { 1 } else { 0 }
+}
