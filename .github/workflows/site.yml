@@ -24,6 +24,7 @@ jobs:
         run: node tools/address.js
       - uses: ./.github/actions/setup
       - run: bash tools/build.sh
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/pack.ps1
       - name: A screen large enough for the window
         continue-on-error: true
         shell: powershell

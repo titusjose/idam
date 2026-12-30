@@ -1,5 +1,5 @@
 # On every push and pull request: builds the app and runs the tests on made-up folders.
-# On a tag such as v0.4.0: also makes a release with the exe, its SHA-256 and the part of the changelog.
+# On a tag such as v0.4.0: also makes a release with the portable zip, its SHA-256 and the part of the changelog.
 name: Build
 on:
   push:
@@ -32,12 +32,14 @@ jobs:
         # needs a desktop. Until it has been seen to work on GitHub, a failure here only warns
         continue-on-error: true
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-window.ps1 -Files 5000
+      - name: Pack the portable zip, unzip it elsewhere and run it
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-portable.ps1
       - name: Pages
         run: node tools/site.js build/app/idam.exe
       - uses: actions/upload-artifact@v7
         with:
           name: idam
-          path: build/app/idam.exe
+          path: build/app/idam-*-portable-x64.zip*
           if-no-files-found: error
 
   release:
@@ -60,10 +62,11 @@ jobs:
       - name: Notes
         run: |
           node tools/notes.js "${GITHUB_REF_NAME#v}" > notes.md
-          (cd out && sha256sum idam.exe | tee idam.exe.sha256)
-          printf '\nSHA-256 of idam.exe: `%s`\n\nThe exe is not signed, so Windows may warn at the first start.\n' "$(cut -d' ' -f1 out/idam.exe.sha256)" >> notes.md
+          zip="idam-${GITHUB_REF_NAME#v}-portable-x64.zip"
+          (cd out && sha256sum -c "$zip.sha256")
+          printf '\n**Portable**: unzip `%s` anywhere and open `idam.exe`. Nothing to install.\n\nSHA-256 of the zip: `%s`\n\nThe exe is not signed, so Windows may warn at the first start.\n' "$zip" "$(cut -d' ' -f1 "out/$zip.sha256")" >> notes.md
           cat notes.md
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/idam.exe out/idam.exe.sha256 --verify-tag --title "Idam ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        run: gh release create "$GITHUB_REF_NAME" out/idam-*-portable-x64.zip out/idam-*-portable-x64.zip.sha256 --verify-tag --title "Idam ${GITHUB_REF_NAME#v}" --notes-file notes.md

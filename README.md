@@ -3,9 +3,11 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/idam-dark.svg"><img src="docs/img/idam-light.svg" width="260" alt="The Idam logo"></picture>
 
 **The nano disk utility for Windows 11.** One tiny exe, no bloat. It shows what uses the space on a drive, and clears
-what is safe to clear. About 600 KB, nothing to install.
+what is safe to clear. About 600 KB.
 
-[Home page](https://example.com/idam) | [User guide](docs/guide.html) | [FAQ](docs/faq.html) | [Download](https://example.com/idam-source/releases/latest)
+**Portable**: download the zip, unzip it anywhere, open `idam.exe`. Nothing to install, and it leaves no settings behind.
+
+[Home page](https://example.com/idam) | [User guide](docs/guide.html) | [FAQ](docs/faq.html) | [Download the portable zip](https://example.com/idam-source/releases/latest)
 
 > I clear disk space on my Windows laptop regularly, and I wanted to try the Blood language on a real app. So I built
 > Idam: a nano utility that does this one job, with no bloat.
@@ -84,19 +86,20 @@ Windows SDK and Visual C++ libraries. With `blood` and `clang` on PATH, in Git B
     blood test
     bash tools/build.sh
 
-This makes `build/app/idam.exe` and `build/dev/scan.exe` (the scanner alone, for the tests). If the tools are elsewhere,
+This makes `build/app/idam.exe` and `build/dev/scan.exe` (the scanner alone, for the tests). `tools/pack.ps1` packs the portable zip. If the tools are elsewhere,
 or output should go elsewhere, copy `tools/local.example.sh` to `tools/local.sh` and change it; git ignores that file.
 
 ## Test
 
 All tests work in made-up folders inside the temporary folder and remove them again. From the same Git Bash:
 
-    for t in clear folder window about; do powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-$t.ps1; done
+    for t in clear folder window about portable; do powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-$t.ps1; done
 
 - `test-clear`: presses every button in made-up drives full of traps and compares every file before and after.
 - `test-folder`: links, hard links, a locked folder and odd files; an independent count must agree.
 - `test-window`: clears and stops midway in the real window, at several display scales.
 - `test-about`: name, version, maker, license and addresses agree everywhere.
+- `test-portable`: packs the download, unzips it elsewhere, runs it there, and looks for anything left behind.
 - `test-leak`: repeats scans, or all views, in one run and shows whether memory grows.
 - `test-open`: presses the buttons that open Explorer and Settings, and closes what it opened.
 
@@ -146,7 +149,7 @@ The last one was measured with a window whose picture could not be captured, so 
 `docs/` holds the home page, the user guide and the FAQ. GitHub Actions (`.github/workflows/`) do three things:
 
 - every push: build the app and run the tests on made-up folders;
-- a tag such as `v0.4.0`: also make a release with the exe, its SHA-256 and the changelog entry;
+- a tag such as `v0.4.0`: also make a release with the portable zip (`idam-VERSION-portable-x64.zip`: the exe and the license), its SHA-256 and the changelog entry;
 - a push to `main`: take new pictures of the app and publish the pages.
 
 For a new repository, once: `node tools/address.js OWNER/REPO`, build, commit, and choose **GitHub Actions** as the source

@@ -49,6 +49,7 @@ Run from the same shell, so that `$OUT`, `$DEV` and `$TEMP` reach them: `powersh
 | `test-window.ps1` | after a change in `win/` or `core/window.blood` | the real window: clears, stops midway, scales of 100 to 250 % |
 | `test-leak.ps1` | after a change in `walk/`, `win/` or `core/tally.blood` | memory over many rounds |
 | `test-about.ps1` | after a change of name, version, license or address | all places agree |
+| `test-portable.ps1` | after a change of the download, or of anything the app stores | packs the zip, unzips and runs it elsewhere, looks for files, settings and registry entries left behind |
 | `test-open.ps1` | after a change in `launch` | opens Explorer and Settings, and closes them |
 
 `tools/shot.ps1` drives the real window and saves pictures; its head lists the steps. Look at the pictures, light and dark.
@@ -66,6 +67,8 @@ GitHub's machine runs everything as administrator, so what depends on *not* bein
 - `tools/site.js` makes the published copy, fills in version and size, and checks the links.
 - `tools/address.js` sets the repository's and the home page's address everywhere. `example.com` is a placeholder.
 - Texts say "nano" and "no bloat", with measured figures. No claim against other apps ("smallest"), and nothing that was not checked in the code.
+- "Portable" is a promise: the app saves no settings and writes nothing to the registry. Change the texts if that ever changes.
+- The pages link to the zip of the version in `core/about.blood`, so push a new version to `main` together with its tag, or the download leads nowhere.
 - Pages and releases are published by GitHub only: from `main`, and from a tag.
 
 ## Rules for clearing
@@ -101,6 +104,6 @@ They protect people's files. Do not loosen them, and add a trap to `make-practic
 
 1. Change the version in `core/about.blood` and `win/package.blood`; add it to CHANGELOG.md. The name is in the same two files (`NAME`; `product` and `description`).
 2. `blood check`, `blood test`, `bash tools/build.sh`, then all tests above. Fix what fails.
-3. Measure size, memory and start; update the README. `node tools/site.js EXE --here` puts version and size into the pages. Take new pictures with `tools/pictures.ps1`, **only of a practice folder**: pictures of a real drive show people's folder names.
+3. Measure size, memory and start; update the README. `node tools/site.js EXE --here` puts version, sizes and the download into the pages (run `tools/pack.ps1` first). Take new pictures with `tools/pictures.ps1`, **only of a practice folder**: pictures of a real drive show people's folder names.
 4. Look for private things in what you add: names in paths, folder names, addresses, keys.
 5. Commit, tag `vX.Y.Z`. Push or publish only when the owner says so: a pushed tag makes a public release.

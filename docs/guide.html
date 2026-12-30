@@ -29,10 +29,15 @@
 </ul>
 
 <section id="get"><h2>Get and start it</h2>
-<p>You need Windows 11, 64-bit. <a href="https://example.com/idam-source/releases/latest">Download <code>idam.exe</code></a>, put it anywhere, and open it. There is nothing to install.</p>
-<p>The exe is not signed, so Windows may show "Windows protected your PC" the first time. To be sure you have the right file, compare its SHA-256 with the one on the release page. In PowerShell, in the folder with the file:</p>
-<p><code>Get-FileHash idam.exe</code></p>
-<p>If they are the same, choose <b>More info</b>, then <b>Run anyway</b>. To remove Idam, delete the file.</p>
+<p>You need Windows 11, 64-bit. Idam is portable: there is nothing to install.</p>
+<ol>
+  <li>Download <a href="https://example.com/idam-source/releases/download/v0.4.0/idam-0.4.0-portable-x64.zip"><code data-fill="zip">idam-0.4.0-portable-x64.zip</code></a>.</li>
+  <li>Right-click it, choose <b>Extract All</b>, and pick any folder.</li>
+  <li>Open <code>idam.exe</code> in that folder.</li>
+</ol>
+<p>The exe is not signed, so Windows may show "Windows protected your PC" the first time. To be sure you have the right file, compare the zip's SHA-256 with the one on the <a href="https://example.com/idam-source/releases/latest">release page</a>. In PowerShell, in the folder with the zip:</p>
+<p><code>Get-FileHash <span data-fill="zip">idam-0.4.0-portable-x64.zip</span></code></p>
+<p>If they are the same, choose <b>More info</b>, then <b>Run anyway</b>. To remove Idam, delete the folder you extracted.</p>
 </section>
 
 <section id="scan"><h2>Scan a drive</h2>

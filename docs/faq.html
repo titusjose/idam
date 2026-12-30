@@ -32,7 +32,7 @@
 <h3 id="admin">Why does Windows sometimes ask for permission?</h3>
 <p>Some files belong to Windows itself, such as its own temporary files and crash dumps. Only that part runs as administrator, and only if you say yes.</p>
 <h3 id="warn">Why does Windows warn me when I first start it?</h3>
-<p>The exe is not signed, and Windows warns about unsigned files that it does not know yet. <a href="guide.html#get">The guide</a> shows how to compare the file with the published checksum before you run it.</p>
+<p>The exe is not signed, and Windows warns about unsigned files that it does not know yet. <a href="guide.html#get">The guide</a> shows how to compare the zip with the published checksum before you run the exe.</p>
 <h3 id="net">Does it send anything anywhere?</h3>
 <p>No. It has no network code. The Home page button in About opens this site in your browser, and only when you press it.</p>
 </section>
@@ -49,8 +49,10 @@
 <p>One file of <span data-fill="size">599 KB</span>. On our laptop it used 12 MB of memory when opened, at most 36 MB in the first scan of a Windows drive with 920,000 files, and no processor time when idle.</p>
 <h3 id="blood">What is it written in?</h3>
 <p><a href="https://blood-lang.org">Blood</a>, using only what Windows itself has: no runtime and no other libraries. <a href="https://example.com/idam-source">The source</a> is there to read, change and build.</p>
+<h3 id="portable">What does portable mean here?</h3>
+<p>There is no installer. Unzip the download anywhere, also on a USB drive, and open <code>idam.exe</code>. It saves no settings and writes nothing to the registry.</p>
 <h3 id="remove">How do I remove it?</h3>
-<p>Delete <code>idam.exe</code>. It leaves no settings and no registry entries.</p>
+<p>Delete the folder you extracted. Idam leaves no settings and no registry entries.</p>
 <h3 id="ten">Does it run on Windows 10?</h3>
 <p>That has not been tried. It is made for Windows 11, 64-bit.</p>
 <h3 id="bug">Where do I report a problem?</h3>

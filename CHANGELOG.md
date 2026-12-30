@@ -8,6 +8,7 @@ The version here, in `core/about.blood` (About) and in `win/package.blood` (the 
 - A logo and an icon of its own: the Malayalam ഇ with an English i inside.
 - About has a button to the home page.
 - A home page, a user guide and an FAQ.
+- The download is a portable zip: unzip it and open the exe.
 - GitHub builds and tests every change, makes the releases and publishes the pages.
 
 ## 0.3.0 - 2026-12-30

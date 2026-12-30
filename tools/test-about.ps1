@@ -14,6 +14,7 @@ Same 'home page in the README' ((& $read 'README.md') -match "\[Home page\]\($([
 $repo = @('README.md', 'docs\index.html', 'docs\guide.html', 'docs\faq.html' | ForEach-Object { [regex]::Matches((& $read $_), 'https://[^\s"<>()]+?(?=/(releases|blob|issues)/?|">Source)') } | ForEach-Object Value | Sort-Object -Unique)
 Same 'one address of the repository' $repo.Count 1
 foreach ($f in 'index', 'guide', 'faq') { Same "version on $f.html" ([regex]::Match((& $read "docs\$f.html"), 'data-fill="version">([^<]*)').Groups[1].Value) $say.VERSION }
+foreach ($f in 'index', 'guide') { Same "download on $f.html" ([regex]::Match((& $read "docs\$f.html"), '/releases/download/([^"]*)').Groups[1].Value) "v$($say.VERSION)/idam-$($say.VERSION)-portable-x64.zip" }
 Same 'version in CHANGELOG.md' ([regex]::Match((& $read 'CHANGELOG.md'), '(?m)^## (\S+)').Groups[1].Value) $say.VERSION
 $flat = { param($s) ($s -replace '\\"', '"' -replace '\s+', ' ').Trim() }
 $file = & $flat ([IO.File]::ReadAllText("$PSScriptRoot\..\LICENSE"))
