@@ -1,0 +1,7 @@
+{"what":"disk-space.exe","arguments":"--dark","startMs":90,"starts":[90,353,89,383,88],"computerLoadPct":14,"processes":1,"privateWorkingSetMB":2.1,"privateBytesMB":8.4,"cpuMsPerSecond":0,"seconds":5,"exeKB":629}
+{"what":"disk-space.exe","arguments":"D --dark","startMs":86,"starts":[85,404,86,354,84],"computerLoadPct":14,"processes":1,"privateWorkingSetMB":5,"privateBytesMB":18.8,"cpuMsPerSecond":0,"seconds":5,"exeKB":629}
+{"what":"disk-space-d2d-0.exe","arguments":"--dark","startMs":755,"starts":[755,741,755,667,780],"computerLoadPct":18,"processes":1,"privateWorkingSetMB":8.2,"privateBytesMB":16.1,"cpuMsPerSecond":0,"seconds":5,"exeKB":623}
+{"what":"disk-space-d2d-0.exe","arguments":"D --dark","startMs":761,"starts":[750,767,761,795,660],"computerLoadPct":44,"processes":1,"privateWorkingSetMB":11.8,"privateBytesMB":25.6,"cpuMsPerSecond":0,"seconds":5,"exeKB":623}
+{"what":"disk-space-d2d-1.exe","arguments":"--dark","startMs":760,"starts":[665,773,743,760,912],"computerLoadPct":23,"processes":1,"privateWorkingSetMB":4.2,"privateBytesMB":12,"cpuMsPerSecond":0,"seconds":5,"exeKB":623}
+{"what":"disk-space-d2d-1.exe","arguments":"D --dark","startMs":767,"starts":[767,758,773,958,553],"computerLoadPct":11,"processes":1,"privateWorkingSetMB":9.5,"privateBytesMB":24.7,"cpuMsPerSecond":0,"seconds":5,"exeKB":623}
+{"what":"Direct2D straight to the window, graphics card, solid background: private working set after scanning D","privateWorkingSetMB":71.1,"privateBytesMB":85,"startMs":739}

@@ -1,0 +1,489 @@
+/// Everything the window shows and does, without knowing Windows: events go in, a `Scene` and an
+/// `Answer` come out.
+namespace core
+
+/// `table`, `aside`: used space that belongs to no file (the file table; set aside for updates).
+pub struct Disk { letter: str, name: str, total: u64, free: u64, table: u64 = 0, aside: u64 = 0 }
+pub struct Report { tree: Tree, steps: Vec<Step>, rest: u64 }
+@derive(Copy, Eq) pub enum Tab { Folders, Files, Clear, Missing }
+@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Bar }
+pub struct Spot { at: Box, act: Act }
+/// What the window has to do. `open`: a folder or Settings page; `select`: show this file in its folder.
+pub struct Answer { redraw: bool = false, start: bool = false, stop: bool = false, open: Option<Vec<u16>> = .None, select: bool = false, grab: bool = false, release: bool = false }
+@derive(Copy, Eq) enum Kind { Folder, Loose, Small, Rest }
+struct Row { kind: Kind, id: u32, size: u64, name: Vec<u16>, note: str }
+@derive(Copy) pub struct Far { files: u64 = 0, folders: u64 = 0, bytes: u64 = 0, skipped: u64 = 0 }
+
+pub struct App {
+    w: f64 = 1000.0, h: f64 = 720.0, ui: f64 = 1.0, theme: Theme, width: Vec<f64>
+    drives: Vec<Disk>, reports: Vec<Option<Report>>, cur: u64 = 0, busy: Option<u64> = .None, far: Far = Far {}
+    tab: Tab = Tab.Folders, folder: u32 = 0, rows: Vec<Row> = [], open: Option<u64> = .None, scroll: f64 = 0.0, long: f64 = 0.0
+    spots: Vec<Spot> = [], over: Option<Act> = .None, press: Option<Act> = .None, mark: Option<u64> = .None, x: f64 = -1.0, y: f64 = -1.0, held: f64 = 0.0, note: str = ""
+}
+pub fn App.new(move drives: Vec<Disk>, theme: Theme) -> App {
+    let reports: Vec<Option<Report>> = []
+    for _ in drives { reports.push(.None) }
+    App { theme, drives, reports, width: Vec.filled(256, 7.0) }
+}
+fn App.report(a: App) -> bool { a.cur < a.reports.len() && !(a.reports[a.cur] is .None) }
+pub fn Report.new(move tree: Tree, d: Disk) -> Report {
+    let known = tree.nodes[0].size + d.table + d.aside
+    let used = d.total - d.free
+    let rest = if used > known { used - known } else { 0 }
+    let steps = advice(tree, rest)
+    Report { tree, steps, rest }
+}
+/// The scan of drive `n` ended; `.None` when it was stopped.
+pub fn App.finished(mut a: App, n: u64, move r: Option<Report>) {
+    a.busy = .None
+    if r is .None { a.note = "Scan stopped."; return }
+    a.reports[n] = move r
+    if n == a.cur { a.enter(0) }
+}
+fn App.enter(mut a: App, id: u32) {
+    a.folder = id
+    a.scroll = 0.0
+    a.mark = .None
+    a.open = .None
+    a.rows = []
+    a.note = ""
+    if !a.report() { return }
+    let rows: Vec<Row> = []
+    if a.reports[a.cur] is .Some(r) {
+        let me = r.tree.nodes[id.to_u64()]
+        for k in r.tree.kids(id) { let n = r.tree.nodes[k.to_u64()]; rows.push(Row { kind: .Folder, id: k, size: n.size, name: n.name.clone(), note: if n.files == 1 { "1 file" } else { "${count(n.files)} files" } }) }
+        if me.own_files > 0 { rows.push(Row { kind: .Loose, id, size: me.own, name: wide("Files in this folder"), note: if me.own_files == 1 { "1 file" } else { "${count(me.own_files)} files" } }) }
+        if me.small_count > 0 { rows.push(Row { kind: .Small, id, size: me.small, name: wide("Smaller folders"), note: "${count(me.small_count)} together" }) }
+        if id == 0 {
+            let d = a.drives[a.cur]
+            let extra = r.rest + d.table + d.aside
+            if extra > 0 { rows.push(Row { kind: .Rest, id, size: extra, name: wide("Windows' own and protected space"), note: "see Not counted" }) }
+        }
+    }
+    rows.sort_by { x, y => y.size.cmp(x.size) }
+    a.rows = move rows
+}
+
+// Drawing. Places are in points and become whole pixels here, so that edges stay sharp.
+fn App.px(a: App, v: f64) -> f64 { (v * a.ui + 0.5).floor() }
+struct Pen { s: Scene, top: f64, end: f64 }
+fn Pen.fill(mut p: Pen, a: App, b: Box, r: f64, ink: u32) { p.s.shapes.push(Shape { at: Box { x0: a.px(b.x0), y0: a.px(b.y0), x1: a.px(b.x1), y1: a.px(b.y1) }, r: r * a.ui, line: 0.0, ink, top: p.top, end: p.end }) }
+fn Pen.ring(mut p: Pen, a: App, b: Box, r: f64, line: f64, ink: u32) { p.s.shapes.push(Shape { at: Box { x0: a.px(b.x0), y0: a.px(b.y0), x1: a.px(b.x1), y1: a.px(b.y1) }, r: r * a.ui, line: (line * a.ui).floor(), ink, top: p.top, end: p.end }) }
+fn Pen.say(mut p: Pen, a: App, b: Box, face: Face, side: Side, ink: u32, move text: Vec<u16>) { p.s.words.push(Words { at: Box { x0: a.px(b.x0), y0: a.px(b.y0), x1: a.px(b.x1), y1: a.px(b.y1) }, face, side, ink, text, path: false, top: p.top, end: p.end }) }
+fn Pen.card(mut p: Pen, a: App, b: Box) { p.fill(a, b, 8.0, a.theme.card); p.ring(a, b, 8.0, 1.0, a.theme.edge) }
+fn glyph(c: u16) -> Vec<u16> { [c] }
+/// A bar with round ends; `part` of 0 to 1 is filled.
+fn Pen.bar(mut p: Pen, a: App, b: Box, part: f64, ink: u32) {
+    let r = (b.y1 - b.y0) / 2.0
+    p.fill(a, b, r, a.theme.track)
+    let w = (b.x1 - b.x0) * (if part > 1.0 { 1.0 } else { part })
+    if w > 0.5 { p.fill(a, Box { x1: b.x0 + (if w < r * 2.0 { r * 2.0 } else { w }), ..b }, r, ink) }
+}
+fn App.is_over(a: App, act: Act) -> bool { a.over == .Some(act) }
+/// The faint background under the mouse, and the place to click.
+fn App.touch(mut a: App, mut p: Pen, b: Box, act: Act, r: f64) {
+    if a.is_over(act) { p.fill(a, b, r, if a.press == .Some(act) { a.theme.down } else { a.theme.over }) }
+    let y0 = if a.px(b.y0) < p.top { p.top } else { a.px(b.y0) }
+    let y1 = if a.px(b.y1) > p.end { p.end } else { a.px(b.y1) }
+    if y1 > y0 { a.spots.push(Spot { at: Box { x0: a.px(b.x0), y0, x1: a.px(b.x1), y1 }, act }) }
+}
+/// A button; `main` for the one in the accent colour.
+fn App.button(mut a: App, mut p: Pen, b: Box, act: Act, text: str, main: bool) {
+    let hot = a.is_over(act)
+    let low = hot && a.press == .Some(act)
+    if main { p.fill(a, b, 4.0, if low { faint(a.theme.accent, 0xCC) } else if hot { faint(a.theme.accent, 0xE6) } else { a.theme.accent }) }
+    else { p.fill(a, b, 4.0, if low { a.theme.down } else if hot { a.theme.track } else { a.theme.over }); p.ring(a, b, 4.0, 1.0, a.theme.edge) }
+    p.say(a, b, .Body, .Middle, if main { a.theme.on_accent } else { a.theme.text }, wide(text))
+    a.spots.push(Spot { at: Box { x0: a.px(b.x0), y0: a.px(b.y0), x1: a.px(b.x1), y1: a.px(b.y1) }, act })
+}
+const PAD: f64 = 20.0
+const LIST: f64 = 226.0
+const ROW: f64 = 44.0
+const FOLD: f64 = 64.0
+
+pub fn App.draw(mut a: App) -> Scene {
+    let all = a.h
+    let p = Pen { s: Scene {}, top: 0.0, end: all }
+    a.spots = []
+    let t = a.theme
+    let w = a.w / a.ui
+    let right = w - PAD
+    if a.drives.is_empty() { p.say(a, Box { x0: PAD, y0: 40.0, x1: right, y1: 70.0 }, .Body, .Left, t.text, wide("No drives found.")); return p.s }
+    // drives
+    let x = PAD
+    for n in 0..a.drives.len() {
+        let text = "${a.drives[n].letter}  ${a.drives[n].name}"
+        let wide_ = a.wide_of(wide(text)) * 1.06 + 22.0
+        if x + wide_ > right - 124.0 { break }
+        let b = Box { x0: x, y0: 10.0, x1: x + wide_, y1: 42.0 }
+        if n == a.cur { p.fill(a, b, 4.0, t.over); p.fill(a, Box { x0: x + wide_ / 2.0 - 10.0, y0: 39.0, x1: x + wide_ / 2.0 + 10.0, y1: 42.0 }, 1.5, t.accent) }
+        a.touch(mut p, b, .Drive { n }, 4.0)
+        p.say(a, Box { x0: x + 4.0, x1: x + wide_ - 4.0, ..b }, if n == a.cur { .Strong } else { .Body }, .Middle, if n == a.cur { t.text } else { t.second }, wide(text))
+        x += wide_ + 4.0
+    }
+    let going = !(a.busy is .None)
+    a.button(mut p, Box { x0: right - 112.0, y0: 10.0, x1: right, y1: 42.0 }, .Scan, if going { "Stop" } else if a.report() { "Scan again" } else { "Scan" }, !going && !a.report())
+    // used and free
+    let d = a.drives[a.cur].clone()
+    let used = d.total - d.free
+    let card = Box { x0: PAD, y0: 54.0, x1: right, y1: 166.0 }
+    p.card(a, card)
+    let low = d.free < d.total / 10
+    p.say(a, Box { x0: PAD + 16.0, y0: 64.0, x1: right - 300.0, y1: 102.0 }, .Big, .Left, t.text, wide("${amount(d.free)} free"))
+    p.say(a, Box { x0: right - 300.0, y0: 66.0, x1: right - 16.0, y1: 102.0 }, .Body, .Right, t.second, wide("${amount(used)} used of ${amount(d.total)}"))
+    p.bar(a, Box { x0: PAD + 16.0, y0: 112.0, x1: right - 16.0, y1: 124.0 }, used.to_f64() / d.total.to_f64(), if low { t.bad } else { t.accent })
+    let line = Box { x0: PAD + 16.0, y0: 132.0, x1: right - 16.0, y1: 156.0 }
+    let here = a.busy == .Some(a.cur)
+    if here {
+        let part = a.far.bytes.to_f64() / used.to_f64()
+        let shown = if part > 0.99 { 99u64 } else { (part * 100.0).to_u64() }
+        p.say(a, line, .Small, .Left, t.second, wide("Scanning, about $shown%.  ${count(a.far.files)} files, ${amount(a.far.bytes)} found"))
+        p.bar(a, Box { x0: right - 216.0, y0: 142.0, x1: right - 16.0, y1: 146.0 }, part, t.accent)
+    } else {
+        let s = if a.reports[a.cur] is .Some(r) { "${count(r.tree.files)} files in ${count(r.tree.folders)} folders.  ${if r.tree.skipped_count == 0 { "Every folder could be read." } else { "${count(r.tree.skipped_count)} folders could not be read." }}" } else if a.busy is .Some(n) { "Scanning ${a.drives[n].letter} first." } else { "Choose Scan to see what uses this drive. Nothing is changed or deleted." }
+        p.say(a, line, .Small, .Left, if low && !a.report() { t.second } else { t.second }, wide(if a.note.is_empty() { s } else { a.note }))
+    }
+    if !a.report() {
+        a.long = 0.0
+        let mid = a.h / a.ui / 2.0 + 60.0
+        p.say(a, Box { x0: PAD, y0: mid - 34.0, x1: right, y1: mid - 4.0 }, .Icon, .Middle, t.third, glyph(0xEDA2))
+        p.say(a, Box { x0: PAD, y0: mid, x1: right, y1: mid + 24.0 }, .Body, .Middle, t.second, wide(if here { "Results appear when the scan is done." } else { "No scan of ${d.letter} yet." }))
+        return p.s
+    }
+    // tabs
+    x = PAD
+    for k in 0..4u64 {
+        let (tab, name, wide_) = tab_of(k)
+        let b = Box { x0: x, y0: 176.0, x1: x + wide_, y1: 208.0 }
+        let on = a.tab == tab
+        a.touch(mut p, b, .Tab { t: tab }, 4.0)
+        p.say(a, b, if on { .Strong } else { .Body }, .Middle, if on { t.text } else { t.second }, wide(name))
+        if on { p.fill(a, Box { x0: x + wide_ / 2.0 - 10.0, y0: 205.0, x1: x + wide_ / 2.0 + 10.0, y1: 208.0 }, 1.5, t.accent) }
+        x += wide_ + 4.0
+    }
+    let list = Box { x0: PAD, y0: LIST - 10.0, x1: right, y1: a.h / a.ui - PAD }
+    p.card(a, list)
+    let top = list.y0 + 4.0
+    if a.tab == .Folders { a.crumbs(mut p, list); top = list.y0 + 40.0 }
+    p.top = a.px(top)
+    p.end = a.px(list.y1 - 4.0)
+    a.long = match a.tab { .Folders => a.rows.len().to_f64() * ROW, _ => a.long }
+    let view = list.y1 - 4.0 - top
+    let inside = Box { x0: list.x0 + 4.0, y0: top, x1: list.x1 - 12.0, y1: list.y1 - 4.0 }
+    a.limit(view)
+    a.long = match a.tab { .Folders => a.folders(mut p, inside), .Files => a.files(mut p, inside), .Clear => a.clear(mut p, inside), .Missing => a.missing(mut p, inside) }
+    a.limit(view)
+    // scroll bar
+    if a.long > view + 1.0 {
+        let size = std.num.max((view * view / a.long).to_i64(), 28).to_f64()
+        let y = top + (view - size) * a.scroll / (a.long - view)
+        let hot = a.is_over(.Bar) || a.press == .Some(.Bar)
+        p.fill(a, Box { x0: list.x1 - (if hot { 10.0 } else { 7.0 }), y0: y, x1: list.x1 - 4.0, y1: y + size }, if hot { 3.0 } else { 1.5 }, t.third)
+        a.spots.push(Spot { at: Box { x0: a.px(list.x1 - 12.0), y0: p.top, x1: a.px(list.x1), y1: p.end }, act: .Bar })
+    }
+    p.s
+}
+fn tab_of(k: u64) -> (Tab, str, f64) { match k { 0 => (.Folders, "Folders", 80.0), 1 => (.Files, "Biggest files", 110.0), 2 => (.Clear, "Clear space", 104.0), _ => (.Missing, "Not counted", 104.0) } }
+fn App.view(a: App) -> f64 { a.h / a.ui - PAD - 4.0 - (LIST - 10.0 + (if a.tab == .Folders { 40.0 } else { 4.0 })) }
+fn App.limit(mut a: App, view: f64) {
+    if a.scroll > a.long - view { a.scroll = a.long - view }
+    if a.scroll < 0.0 { a.scroll = 0.0 }
+}
+fn App.crumbs(mut a: App, mut p: Pen, list: Box) {
+    let chain: Vec<u32> = []
+    let names: Vec<Vec<u16>> = []
+    if a.reports[a.cur] is .Some(r) {
+        let at = a.folder
+        while at != NONE { chain.push(at); names.push(r.tree.nodes[at.to_u64()].name.clone()); at = r.tree.nodes[at.to_u64()].up }
+    }
+    // the last ones that fit
+    let room = list.x1 - list.x0 - 60.0
+    let show: u64 = 0
+    let used: f64 = 0.0
+    while show < chain.len() { let w = a.wide_of(names[show]) + 34.0; if used + w > room && show > 0 { break }; used += w; show += 1 }
+    let x = list.x0 + 10.0
+    if show < chain.len() { p.say(a, Box { x0: x, y0: list.y0 + 6.0, x1: x + 20.0, y1: list.y0 + 36.0 }, .Body, .Left, a.theme.third, wide("...")); x += 22.0 }
+    let k = show
+    while k > 0 {
+        k -= 1
+        let w = a.wide_of(names[k]) + 14.0
+        if w > room { w = room }
+        let b = Box { x0: x, y0: list.y0 + 7.0, x1: x + w, y1: list.y0 + 35.0 }
+        if k > 0 { a.touch(mut p, b, .Crumb { id: chain[k] }, 4.0) }
+        p.say(a, b, if k == 0 { .Strong } else { .Body }, .Middle, if k == 0 { a.theme.text } else { a.theme.second }, names[k].clone())
+        x += w
+        if k > 0 { p.say(a, Box { x0: x, y0: b.y0, x1: x + 18.0, y1: b.y1 }, .Tiny, .Middle, a.theme.third, glyph(0xE76C)); x += 18.0 }
+    }
+}
+fn App.wide_of(a: App, s: Vec<u16>) -> f64 { let w: f64 = 6.0; for c in s { w += if c < 256 { a.width[c.to_u64()] } else { 14.0 } }; w * 1.04 }
+/// A row's background with the marks for the mouse and the keyboard.
+fn App.line(mut a: App, mut p: Pen, b: Box, n: u64, act: bool) {
+    if act { a.touch(mut p, b, .Row { n }, 5.0) }
+    if a.mark == .Some(n) { p.ring(a, b, 5.0, 2.0, a.theme.text) }
+}
+fn App.open_button(mut a: App, mut p: Pen, b: Box, n: u64) {
+    let act = Act.Reveal { n }
+    if !(a.is_over(.Row { n }) || a.is_over(act) || a.mark == .Some(n)) { return }
+    let c = Box { x0: b.x0, y0: b.y0 + 6.0, x1: b.x0 + 32.0, y1: b.y1 - 6.0 }
+    a.touch(mut p, c, act, 4.0)
+    p.say(a, c, .Icon, .Middle, a.theme.second, glyph(0xE8DA))
+}
+fn App.folders(mut a: App, mut p: Pen, v: Box) -> f64 {
+    let whole = if a.reports[a.cur] is .Some(r) { if a.folder == 0 { a.drives[a.cur].total - a.drives[a.cur].free } else { r.tree.nodes[a.folder.to_u64()].size } } else { 1 }
+    let first = (a.scroll / ROW).to_u64()
+    let n = first
+    while n < a.rows.len() {
+        let y = v.y0 + n.to_f64() * ROW - a.scroll
+        if y > v.y1 { break }
+        let b = Box { x0: v.x0, y0: y + 1.0, x1: v.x1, y1: y + ROW - 1.0 }
+        let kind = a.rows[n].kind
+        let size = a.rows[n].size
+        let name = a.rows[n].name.clone()
+        let note = a.rows[n].note.clone()
+        a.line(mut p, b, n, kind == .Folder || kind == .Rest)
+        p.say(a, Box { x0: b.x0 + 10.0, x1: b.x0 + 34.0, ..b }, .Icon, .Middle, if kind == .Folder { a.theme.accent } else { a.theme.third }, glyph(match kind { .Folder => 0xE8B7, .Loose => 0xE8A5, .Small => 0xF12B, .Rest => 0xE72E }))
+        let mid = v.x1 - 330.0
+        p.say(a, Box { x0: b.x0 + 46.0, x1: mid - 150.0, ..b }, .Body, .Left, a.theme.text, name)
+        p.say(a, Box { x0: mid - 144.0, x1: mid - 42.0, ..b }, .Small, .Right, a.theme.third, wide(note))
+        if kind == .Folder || kind == .Loose { a.open_button(mut p, Box { x0: mid - 36.0, x1: mid - 4.0, ..b }, n) }
+        p.bar(a, Box { x0: mid + 4.0, y0: y + ROW / 2.0 - 3.0, x1: mid + 144.0, y1: y + ROW / 2.0 + 3.0 }, size.to_f64() / (whole + 1).to_f64(), a.theme.accent)
+        p.say(a, Box { x0: mid + 148.0, x1: mid + 194.0, ..b }, .Small, .Right, a.theme.third, wide(percent(size, whole)))
+        p.say(a, Box { x0: mid + 198.0, x1: mid + 290.0, ..b }, .Strong, .Right, a.theme.text, wide(amount(size)))
+        if kind == .Folder { p.say(a, Box { x0: mid + 298.0, x1: mid + 322.0, ..b }, .Tiny, .Middle, a.theme.third, glyph(0xE76C)) }
+        n += 1
+    }
+    a.rows.len().to_f64() * ROW
+}
+fn split(p: Vec<u16>) -> (Vec<u16>, Vec<u16>) { let n = p.len(); while n > 0 && p[n - 1] != SLASH { n -= 1 }; (p[0..n].to_vec(), p[n..p.len()].to_vec()) }
+fn App.files(mut a: App, mut p: Pen, v: Box) -> f64 {
+    let big: Vec<Big> = if a.reports[a.cur] is .Some(r) { r.tree.big.clone() } else { [] }
+    let most = if big.is_empty() { 1 } else { big[0].size }
+    let high: f64 = 52.0
+    let n = (a.scroll / high).to_u64()
+    while n < big.len() {
+        let y = v.y0 + n.to_f64() * high - a.scroll
+        if y > v.y1 { break }
+        let b = Box { x0: v.x0, y0: y + 1.0, x1: v.x1, y1: y + high - 1.0 }
+        a.line(mut p, b, n, true)
+        let (folder, name) = split(big[n].path)
+        p.say(a, Box { x0: b.x0 + 10.0, x1: b.x0 + 34.0, ..b }, .Icon, .Middle, a.theme.third, glyph(0xE8A5))
+        let mid = v.x1 - 290.0
+        p.say(a, Box { x0: b.x0 + 46.0, y0: y + 6.0, x1: mid - 46.0, y1: y + 27.0 }, .Body, .Left, a.theme.text, name)
+        p.say(a, Box { x0: b.x0 + 46.0, y0: y + 26.0, x1: mid - 46.0, y1: y + 45.0 }, .Small, .Left, a.theme.third, folder)
+        p.s.words[p.s.words.len() - 1].path = true
+        a.open_button(mut p, Box { x0: mid - 40.0, x1: mid - 8.0, y0: y + 4.0, y1: y + high - 4.0 }, n)
+        p.bar(a, Box { x0: mid + 4.0, y0: y + high / 2.0 - 3.0, x1: mid + 164.0, y1: y + high / 2.0 + 3.0 }, big[n].size.to_f64() / most.to_f64(), a.theme.accent)
+        p.say(a, Box { x0: mid + 180.0, x1: mid + 280.0, ..b }, .Strong, .Right, a.theme.text, wide(amount(big[n].size)))
+        n += 1
+    }
+    big.len().to_f64() * high
+}
+fn App.paragraph(a: App, mut p: Pen, x: f64, y: f64, w: f64, text: str, ink: u32) -> f64 {
+    let at = y
+    for l in wrap(text, a.width, w) { p.say(a, Box { x0: x, y0: at, x1: x + w + 40.0, y1: at + 20.0 }, .Body, .Left, ink, l.clone()); at += 20.0 }
+    at
+}
+fn App.clear(mut a: App, mut p: Pen, v: Box) -> f64 {
+    let steps: Vec<Step> = if a.reports[a.cur] is .Some(r) { r.steps.clone() } else { [] }
+    let y = v.y0 - a.scroll
+    let from = y
+    let t = a.theme
+    if steps.is_empty() { p.say(a, Box { x0: v.x0, y0: v.y0 + 20.0, x1: v.x1, y1: v.y0 + 50.0 }, .Body, .Middle, t.second, wide("Nothing worth clearing was found on this drive.")); return 0.0 }
+    for n in 0..steps.len() {
+        let s = steps[n]
+        let on = a.open == .Some(n)
+        let b = Box { x0: v.x0, y0: y + 1.0, x1: v.x1, y1: y + FOLD - 1.0 }
+        a.line(mut p, b, n, true)
+        p.say(a, Box { x0: b.x0 + 10.0, x1: b.x0 + 30.0, ..b }, .Tiny, .Middle, t.third, glyph(if on { 0xE70D } else { 0xE76C }))
+        let (ink, word) = match s.care { .Safe => (t.good, "Safe"), .Check => (t.warn, "Check first"), .Careful => (t.bad, "Careful") }
+        p.say(a, Box { x0: b.x0 + 40.0, y0: y + 10.0, x1: v.x1 - 270.0, y1: y + 32.0 }, .Strong, .Left, t.text, wide(s.title))
+        if !s.where_.is_empty() {
+            p.say(a, Box { x0: b.x0 + 40.0, y0: y + 32.0, x1: v.x1 - 270.0, y1: y + 52.0 }, .Small, .Left, t.third, s.where_[0].clone())
+            p.s.words[p.s.words.len() - 1].path = true
+        }
+        let badge = Box { x0: v.x1 - 254.0, y0: y + 21.0, x1: v.x1 - 164.0, y1: y + 43.0 }
+        p.fill(a, badge, 11.0, faint(ink, 0x24))
+        p.say(a, badge, .Small, .Middle, ink, wide(word))
+        p.say(a, Box { x0: v.x1 - 150.0, x1: v.x1 - 14.0, ..b }, .Strong, .Right, t.text, wide(if s.upto { "up to ${amount(s.size)}" } else { amount(s.size) }))
+        y += FOLD
+        if !on { continue }
+        let x = v.x0 + 40.0
+        let w = v.x1 - x - 60.0
+        y += 4.0
+        for part in [("What it is", s.what.clone()), ("Is it safe?", s.safe.clone())] {
+            p.say(a, Box { x0: x, y0: y, x1: x + w, y1: y + 20.0 }, .Strong, .Left, t.text, wide(part.0))
+            y = a.paragraph(mut p, x, y + 21.0, w, part.1, t.second) + 10.0
+        }
+        p.say(a, Box { x0: x, y0: y, x1: x + w, y1: y + 20.0 }, .Strong, .Left, t.text, wide("How to do it"))
+        y += 21.0
+        for k in 0..s.how.len() {
+            p.say(a, Box { x0: x, y0: y, x1: x + 24.0, y1: y + 20.0 }, .Body, .Left, t.third, wide("${k + 1}."))
+            y = a.paragraph(mut p, x + 24.0, y, w - 24.0, s.how[k], t.second) + 5.0
+        }
+        if s.where_.len() > 1 {
+            y += 5.0
+            p.say(a, Box { x0: x, y0: y, x1: x + w, y1: y + 20.0 }, .Strong, .Left, t.text, wide("Where"))
+            y += 21.0
+            for f in s.where_ {
+                p.say(a, Box { x0: x, y0: y, x1: x + w, y1: y + 20.0 }, .Small, .Left, t.second, f.clone())
+                p.s.words[p.s.words.len() - 1].path = true
+                y += 20.0
+            }
+        }
+        y += 8.0
+        let go = Box { x0: x, y0: y, x1: x + 150.0, y1: y + 32.0 }
+        if a.px(go.y0) >= p.top - 40.0 && a.px(go.y1) <= p.end + 40.0 { a.button(mut p, go, .Go { n }, if s.page { if holds(s.open, "shell:") { "Open Recycle Bin" } else { "Open Settings" } } else { "Open folder" }, true) }
+        y += 48.0
+    }
+    y - from
+}
+fn App.missing(mut a: App, mut p: Pen, v: Box) -> f64 {
+    let t = a.theme
+    let y = v.y0 - a.scroll + 8.0
+    let from = y
+    let x = v.x0 + 14.0
+    let w = v.x1 - x - 60.0
+    let d = a.drives[a.cur].clone()
+    let used = d.total - d.free
+    let tree = if a.reports[a.cur] is .Some(r) { r } else { return 0.0 }
+    let lines: Vec<(str, u64)> = [("Files and folders found", tree.tree.nodes[0].size), ("The drive's file table", d.table), ("Set aside by Windows for updates", d.aside), ("Folders that could not be read", tree.rest), ("Used, as Windows shows it", used)]
+    let links = tree.tree.links
+    let again = tree.tree.again
+    let skipped = tree.tree.skipped.clone()
+    let total = tree.tree.skipped_count
+    for l in lines {
+        if l.1 == 0 { continue }
+        let last = l.1 == used
+        p.say(a, Box { x0: x, y0: y, x1: x + 320.0, y1: y + 24.0 }, if last { .Strong } else { .Body }, .Left, t.text, wide(l.0))
+        p.say(a, Box { x0: x + 320.0, y0: y, x1: x + 440.0, y1: y + 24.0 }, if last { .Strong } else { .Body }, .Right, t.text, wide(amount(l.1)))
+        y += 24.0
+    }
+    y = a.paragraph(mut p, x, y + 10.0, w, "${count(links)} links and junctions were not followed, because they point to other places. ${count(again)} extra names of files (hard links) were counted once. The scan runs without administrator rights, so some of Windows' own folders stay closed; their size is worked out from the drive's total.", t.second) + 12.0
+    p.say(a, Box { x0: x, y0: y, x1: x + w, y1: y + 22.0 }, .Strong, .Left, t.text, wide("${count(total)} folders could not be read"))
+    y += 26.0
+    for s in skipped {
+        if a.px(y + 22.0) >= p.top && a.px(y) <= p.end {
+            p.say(a, Box { x0: x, y0: y, x1: x + 130.0, y1: y + 22.0 }, .Small, .Left, t.third, wide(match s.why { 5 => "Access denied", 32 => "In use", 3 | 2 => "Gone meanwhile", _ => "Error ${s.why}" }))
+            p.say(a, Box { x0: x + 130.0, y0: y, x1: v.x1 - 10.0, y1: y + 22.0 }, .Small, .Left, t.second, s.path.clone())
+            p.s.words[p.s.words.len() - 1].path = true
+        }
+        y += 22.0
+    }
+    y - from + 16.0
+}
+
+// Events
+fn App.find(a: App, x: f64, y: f64) -> Option<Act> {
+    let k = a.spots.len()
+    while k > 0 { k -= 1; if a.spots[k].at.has(x, y) { return .Some(a.spots[k].act) } }
+    .None
+}
+pub fn App.moved(mut a: App, x: f64, y: f64) -> Answer {
+    a.x = x
+    a.y = y
+    if a.press == .Some(.Bar) {
+        let view = a.view()
+        let size = std.num.max((view * view / a.long).to_i64(), 28).to_f64()
+        a.scroll += (y - a.held) / a.ui * (a.long - view) / (view - size)
+        a.held = y
+        a.limit(view)
+        return Answer { redraw: true }
+    }
+    let now = a.find(x, y)
+    if now == a.over { return Answer {} }
+    a.over = now
+    Answer { redraw: true }
+}
+pub fn App.left(mut a: App) -> Answer { a.x = -1.0; if a.over is .None || !(a.press is .None) { return Answer {} }; a.over = .None; Answer { redraw: true } }
+pub fn App.down(mut a: App, x: f64, y: f64) -> Answer {
+    a.over = a.find(x, y)
+    a.press = a.over
+    a.held = y
+    a.mark = .None
+    Answer { redraw: true, grab: !(a.press is .None) }
+}
+pub fn App.up(mut a: App) -> Answer {
+    let .Some(act) = a.press else { return Answer {} }
+    a.press = .None
+    let r = if a.over == .Some(act) { a.does(act) } else { Answer {} }
+    r.redraw = true
+    r.release = true
+    r
+}
+pub fn App.cancel(mut a: App) -> Answer { a.press = .None; Answer { redraw: true } }
+/// `steps`: wheel notches, up is positive.
+pub fn App.wheel(mut a: App, steps: f64) -> Answer {
+    let was = a.scroll
+    a.scroll -= steps * 100.0
+    a.limit(a.view())
+    if a.scroll == was { return Answer {} }
+    let _ = a.draw()                // the list moved under the mouse
+    a.over = a.find(a.x, a.y)
+    Answer { redraw: true }
+}
+fn App.show(mut a: App, t: Tab) { a.tab = t; a.scroll = 0.0; a.mark = .None; a.long = 0.0; a.open = .None }
+fn App.does(mut a: App, act: Act) -> Answer {
+    match act {
+        .Drive { n } => { a.cur = n; a.enter(0) }
+        .Scan => { if a.busy is .None { a.busy = .Some(a.cur); a.far = Far {}; a.note = ""; return Answer { redraw: true, start: true } }; return Answer { redraw: true, stop: true } }
+        .Tab { t } => a.show(t)
+        .Crumb { id } => a.enter(id)
+        .Row { n } => match a.tab {
+            .Folders => { if n < a.rows.len() { let kind = a.rows[n].kind; if kind == .Folder { let id = a.rows[n].id; a.enter(id) } else if kind == .Rest { a.show(.Missing) } } }
+            .Files => return a.reveal(n)
+            .Clear => {
+                if a.open == .Some(n) { a.open = .None } else {
+                    a.open = .Some(n)
+                    let _ = a.draw()                // to learn how long it is
+                    let y = n.to_f64() * FOLD
+                    let end = y + FOLD + a.long - a.lines().to_f64() * FOLD
+                    if end > a.scroll + a.view() { a.scroll = end - a.view() }
+                    if y < a.scroll { a.scroll = y }
+                }
+            }
+            .Missing => ()
+        }
+        .Reveal { n } => return a.reveal(n)
+        .Go { n } => if a.reports[a.cur] is .Some(r) { if n < r.steps.len() { return Answer { redraw: true, open: .Some(r.steps[n].open.clone()) } } }
+        .Bar => ()
+    }
+    Answer { redraw: true }
+}
+fn App.reveal(a: App, n: u64) -> Answer {
+    if a.reports[a.cur] is .Some(r) {
+        if a.tab == .Files { if n < r.tree.big.len() { return Answer { redraw: true, open: .Some(r.tree.big[n].path.clone()), select: true } } }
+        else if a.tab == .Folders { if n < a.rows.len() { return Answer { redraw: true, open: .Some(r.tree.path(a.rows[n].id)) } } }
+    }
+    Answer {}
+}
+@derive(Copy, Eq) pub enum Key { Up, Down, Enter, Back, Escape, Again, NextTab, LastTab, PageUp, PageDown, Home, End }
+fn App.lines(a: App) -> u64 { if a.reports[a.cur] is .Some(r) { match a.tab { .Folders => a.rows.len(), .Files => r.tree.big.len(), .Clear => r.steps.len(), .Missing => 0 } } else { 0 } }
+fn App.pick(mut a: App, n: u64) {
+    a.mark = .Some(n)
+    let high = match a.tab { .Folders => ROW, .Files => 52.0, _ => FOLD }
+    if a.tab == .Clear { a.open = .None }
+    let y = n.to_f64() * high
+    let view = a.view()
+    if y < a.scroll { a.scroll = y }
+    if y + high > a.scroll + view { a.scroll = y + high - view }
+}
+pub fn App.key(mut a: App, k: Key) -> Answer {
+    let n = a.lines()
+    let view = a.view()
+    match k {
+        .Again => { if !(a.busy is .None) || a.drives.is_empty() { return Answer {} }; return a.does(.Scan) }
+        .Escape => { if !(a.busy is .None) { return Answer { redraw: true, stop: true } }; a.mark = .None; a.open = .None }
+        .Back => { if a.tab == .Folders && a.folder != 0 { let up = if a.reports[a.cur] is .Some(r) { r.tree.nodes[a.folder.to_u64()].up } else { 0 }; a.enter(up) } }
+        .NextTab => a.show(match a.tab { .Folders => .Files, .Files => .Clear, .Clear => .Missing, .Missing => .Folders })
+        .LastTab => a.show(match a.tab { .Folders => .Missing, .Files => .Folders, .Clear => .Files, .Missing => .Clear })
+        .PageUp => a.scroll -= view
+        .PageDown => a.scroll += view
+        .Home => { a.scroll = 0.0; if n > 0 { a.pick(0) } }
+        .End => { a.scroll = a.long; if n > 0 { a.pick(n - 1) } }
+        .Up => if n > 0 { a.pick(if a.mark is .Some(m) { if m > 0 { m - 1 } else { 0 } } else { 0 }) } else { a.scroll -= 44.0 }
+        .Down => if n > 0 { a.pick(if a.mark is .Some(m) { std.num.min(m + 1, n - 1) } else { 0 }) } else { a.scroll += 44.0 }
+        .Enter => if a.mark is .Some(m) { return a.does(.Row { n: m }) }
+    }
+    a.limit(view)
+    Answer { redraw: true }
+}

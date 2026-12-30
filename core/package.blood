@@ -1,0 +1,6 @@
+/// What the scan adds up, the advice, and the look of the window. No Windows, no files, no C code.
+Package {
+    name: "core"
+    version: "0.1.0"
+    caps: []
+}

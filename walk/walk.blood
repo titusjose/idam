@@ -1,0 +1,264 @@
+/// Reading folders. Nothing here can write: folders are opened with the right to list them only.
+namespace walk
+
+pub shareable extern service Disk {
+    fn open(@ptr path: [u16], access: u32, share: u32, sec: u64, how: u32, flags: u32, like: u64) -> u64 = "CreateFileW"
+    fn list(h: u64, kind: u32, @ptr mut to: [u8], n: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn close(h: u64) -> i32 = "CloseHandle"
+    fn error() -> u32 = "GetLastError"
+    fn on_disk(@ptr path: [u16], mut high: u32) -> u32 = "GetCompressedFileSizeW"
+    fn space(@ptr root: [u16], mut mine: u64, mut total: u64, mut free: u64) -> i32 = "GetDiskFreeSpaceExW"
+    fn volume(@ptr root: [u16], @ptr mut name: [u16], name_n: u32, mut serial: u32, mut longest: u32, mut flags: u32, @ptr mut fs: [u16], fs_n: u32) -> i32 = "GetVolumeInformationW"
+    fn control(h: u64, code: u32, input: u64, input_n: u32, @ptr mut out: [u8], out_n: u32, mut got: u32, later: u64) -> i32 = "DeviceIoControl"
+    fn sizes(h: u64, @ptr mut status: [u8], @ptr mut to: [u8], n: u32, kind: u32) -> i32 = "NtQueryVolumeInformationFile"
+    fn letters() -> u32 = "GetLogicalDrives"
+    fn kind(@ptr root: [u16]) -> u32 = "GetDriveTypeW"
+    fn quiet(mode: u32) -> u32 = "SetErrorMode"
+    fn rest(ms: u32) = "Sleep"
+    fn thread() -> u64 = "GetCurrentThread"
+    fn priority(t: u64, p: i32) -> i32 = "SetThreadPriority"
+}
+
+const BAD: u64 = 0xFFFF_FFFF_FFFF_FFFF
+const LIST: u32 = 1                       // FILE_LIST_DIRECTORY
+const SHARE: u32 = 7
+const FLAGS: u32 = 0x0220_0000            // BACKUP_SEMANTICS (folders), OPEN_REPARSE_POINT (never through a link)
+
+pub fn ended(s: Vec<u16>) -> Vec<u16> { let o = s.clone(); o.push(0); o }
+
+/// `ids`: file numbers tell which names are the same file.
+pub struct Drive { root: Vec<u16>, name: str, fs: str, total: u64, free: u64, fixed: bool }
+fn upto(s: Vec<u16>) -> str { let n: u64 = 0; while n < s.len() && s[n] != 0 { n += 1 }; core.plain(s[0..n]) }
+/// Space of the drive that holds a path: total and free.
+pub fn space(path: Vec<u16>) -> (u64, u64) needs { Disk } {
+    let mine: u64 = 0
+    let total: u64 = 0
+    let free: u64 = 0
+    let _ = Disk.space(ended(path), mut mine, mut total, mut free)
+    (total, free)
+}
+/// Local drives with a disk in them.
+pub fn drives() -> Vec<Drive> needs { Disk } {
+    let _ = Disk.quiet(1)                 // no "insert a disk" boxes
+    let out: Vec<Drive> = []
+    let have = Disk.letters()
+    for i in 0..26u32 {
+        if have >> i & 1 == 0 { continue }
+        let root: Vec<u16> = [65 + i.to_u16(), 58, 92]
+        let kind = Disk.kind(ended(root))
+        if kind != 2 && kind != 3 { continue }
+        let (total, free) = space(root)
+        if total == 0 { continue }
+        let name: Vec<u16> = Vec.filled(261, 0u16)
+        let fs: Vec<u16> = Vec.filled(261, 0u16)
+        let a: u32 = 0
+        let b: u32 = 0
+        let c: u32 = 0
+        let _ = Disk.volume(ended(root), mut name, 260, mut a, mut b, mut c, mut fs, 260)
+        out.push(Drive { root, name: upto(name), fs: upto(fs), total, free, fixed: kind == 3 })
+    }
+    out
+}
+
+/// The size of an NTFS drive's file table; 0 when unknown.
+fn table_of(root: Vec<u16>) -> u64 needs { Disk } {
+    let h = Disk.open(ended(root), 0, SHARE, 0, 3, FLAGS, 0)
+    if h == BAD { return 0 }
+    let info: Vec<u8> = Vec.filled(128, 0u8)
+    let got: u32 = 0
+    let ok = Disk.control(h, 0x0009_0064, 0, 0, mut info, 128, mut got, 0) != 0      // FSCTL_GET_NTFS_VOLUME_DATA
+    let _ = Disk.close(h)
+    if ok { std.bytes.load_u64_le(info, 56) } else { 0 }
+}
+/// Space that Windows counts as used although no file has it: the file table, and what is set aside
+/// for updates.
+pub fn overhead(root: Vec<u16>) -> (u64, u64) needs { Disk } {
+    let h = Disk.open(ended(root), 0, SHARE, 0, 3, FLAGS, 0)
+    if h == BAD { return (0, 0) }
+    let info: Vec<u8> = Vec.filled(128, 0u8)
+    let status: Vec<u8> = Vec.filled(16, 0u8)
+    let aside: u64 = 0
+    if Disk.sizes(h, mut status, mut info, 128, 14) == 0 {          // FileFsFullSizeInformationEx, Windows 10 1709
+        let cluster = std.bytes.load_u32_le(info, 88).to_u64() * std.bytes.load_u32_le(info, 92).to_u64()
+        aside = std.bytes.load_u64_le(info, 56) * cluster
+    }
+    let _ = Disk.close(h)
+    (table_of(root), aside)
+}
+/// Which files were counted already: one bit for each entry of the drive's file table on NTFS, whose
+/// entries are numbered from 0. Other systems with hard links get a list.
+pub struct Seen { bits: Vec<std.sync.Atomic<u64>>, dense: bool, any: bool }
+pub fn Seen.new(path: Vec<u16>) -> Seen needs { Disk } {
+    let root: Vec<u16> = if path.len() >= 3 && path[1] == 58 { path[0..3].to_vec() } else { path.clone() }
+    let name: Vec<u16> = Vec.filled(261, 0u16)
+    let fs: Vec<u16> = Vec.filled(261, 0u16)
+    let a: u32 = 0
+    let b: u32 = 0
+    let flags: u32 = 0
+    let _ = Disk.volume(ended(root), mut name, 260, mut a, mut b, mut flags, mut fs, 260)
+    let any = flags & 0x0040_0000 != 0      // FILE_SUPPORTS_HARD_LINKS
+    if upto(fs) != "NTFS" { return Seen { bits: [], dense: false, any } }
+    // the size of the file table, from FSCTL_GET_NTFS_VOLUME_DATA; unknown: room for 64 million files,
+    // of which Windows only hands out what is touched
+    let entries: u64 = 64_000_000
+    let table = table_of(root)
+    if table > 0 { entries = table / 1024 + 1_000_000 }          // an entry has 1 KB or more
+    Seen { bits: Vec.zeroed_atomic_u64(entries / 64 + 1), dense: true, any }
+}
+/// True the first time a file is met.
+fn Seen.first(s: Seen, id: u64) -> bool {
+    let n = id & 0xFFFF_FFFF_FFFF
+    if n / 64 >= s.bits.len() { return true }
+    let bit = 1u64 << (n % 64).to_u32()
+    s.bits[n / 64].fetch_or(bit, .Relaxed) & bit == 0
+}
+
+fn letter(c: u16) -> u16 { if c >= 65 && c <= 90 { c + 32 } else { c } }
+fn ends_in(name: [u16], tail: str) -> bool {
+    let n = name.len()
+    let t: [u8] = tail
+    if n < t.len() { return false }
+    for i in 0..t.len() { if letter(name[n - t.len() + i]) != t[i].to_u16() { return false } }
+    true
+}
+fn special(name: [u16]) -> bool { ends_in(name, ".vhdx") || ends_in(name, ".vhd") || ends_in(name, ".dmp") || ends_in(name, "hiberfil.sys") || ends_in(name, "pagefile.sys") || ends_in(name, "swapfile.sys") }
+
+/// What one reader keeps from folder to folder.
+pub struct Reader { buf: Vec<u8>, name: Vec<u16> = [], open: Vec<u16> = [], others: Vec<u64> = [] }
+pub fn Reader.new() -> Reader { Reader { buf: Vec.filled(65536, 0u8) } }
+fn full(folder: Vec<u16>, name: [u16]) -> Vec<u16> {
+    let p = folder.clone()
+    if !p.is_empty() && p[p.len() - 1] != 92 { p.push(92) }
+    for c in name { p.push(c) }
+    p
+}
+/// \\?\ in front: no limit on length, and names such as "aux" or "x." work.
+fn raw(path: Vec<u16>, mut out: Vec<u16>) {
+    out.clear()
+    for c in [92u16, 92, 63, 92] { out.push(c) }
+    out.append_copy(path)
+    out.push(0)
+}
+/// Reads one folder into `f`. `bar`: files at least this big are named.
+pub fn read(path: Vec<u16>, seen: Seen, bar: u64, mut r: Reader, mut f: core.Found) needs { Disk } {
+    f.reset()
+    raw(path, mut r.open)
+    let h = Disk.open(r.open, LIST, SHARE, 0, 3, FLAGS, 0)
+    if h == BAD { f.why = std.num.max(Disk.error(), 1); return }
+    // the folder's own list of names takes space as well
+    if Disk.list(h, 1, mut r.buf, 24) != 0 { f.size += std.bytes.load_u64_le(r.buf, 0) }
+    while true {
+        if Disk.list(h, 10, mut r.buf, 65536) == 0 {      // FileIdBothDirectoryInfo
+            let e = Disk.error()
+            if e != 18 { f.why = std.num.max(e, 1) }        // 18: no more files
+            break
+        }
+        let at: u64 = 0
+        while true {
+            let next = std.bytes.load_u32_le(r.buf, at).to_u64()
+            let attr = std.bytes.load_u32_le(r.buf, at + 56)
+            let len = std.bytes.load_u32_le(r.buf, at + 60).to_u64() / 2
+            let tag = std.bytes.load_u32_le(r.buf, at + 64)
+            r.name.clear()
+            for k in 0..len { r.name.push(std.bytes.load_u16_le(r.buf, at + 104 + k * 2)) }
+            let is_link = attr & 0x400 != 0 && tag & 0x2000_0000 != 0      // stands for another place
+            if attr & 0x10 != 0 {
+                let dots = r.name[0] == 46 && (len == 1 || (len == 2 && r.name[1] == 46))
+                if is_link { f.links += 1 }
+                else if !dots { f.text.append_copy(r.name); f.ends.push(f.text.len().to_u32()) }
+            } else if is_link { f.links += 1; f.files += 1 }
+            else {
+                let end = std.bytes.load_u64_le(r.buf, at + 40)
+                let size = std.bytes.load_u64_le(r.buf, at + 48)
+                let id = std.bytes.load_u64_le(r.buf, at + 96)
+                if seen.dense && !seen.first(id) { f.again += 1 }
+                else {
+                    // compressed and sparse files, and those that claim no space, are asked one by one
+                    if attr & 0xA00 != 0 || (size == 0 && end > 0 && attr & 0x0044_1000 == 0) || attr & 0x400 != 0 {
+                        raw(full(path, r.name), mut r.open)
+                        let high: u32 = 0
+                        let low = Disk.on_disk(r.open, mut high)
+                        if low != 0xFFFF_FFFF || high != 0 { size = high.to_u64() << 32 | low.to_u64() }
+                    }
+                    // tiny files lie inside the file table, which is counted as a whole
+                    if seen.dense && size < 1024 { size = 0 }
+                    f.files += 1
+                    f.size += size
+                    if size >= bar { f.big.push(core.Big { size, path: full(path, r.name) }) }
+                    if size >= 1048576 && special(r.name) { f.special.push(core.Big { size, path: full(path, r.name) }) }
+                }
+            }
+            if next == 0 { break }
+            at += next
+        }
+    }
+    let _ = Disk.close(h)
+}
+
+/// Shared between a scan and whoever waits for it, in a `std.hot` box: the scan writes its progress
+/// and result, the other side may set `stop`.
+pub struct Control { stop: bool = false, files: u64 = 0, folders: u64 = 0, bytes: u64 = 0, skipped: u64 = 0, over: bool = false, tree: Option<core.Tree> = .None }
+pub fn control() -> u64 { std.hot.box_new_shared(Control {}) }
+
+struct Shared { tally: core.Tally, busy: u32 = 0, stop: bool = false, turns: u64 = 0 }
+@derive(Copy) enum Next { Folder { id: u32, bar: u64 }, Wait, End }
+
+/// Tells how far the scan is; true when it should stop. A box in use at this moment is skipped, and
+/// tried again a little later.
+fn report(control: u64, t: core.Tally) -> bool {
+    std.hot.try_with_box_mut<Control, bool>(control) { mut c =>
+        c.files = t.files
+        c.folders = t.folders
+        c.bytes = t.bytes
+        c.skipped = t.skipped_count
+        c.stop
+    } ?? false
+}
+/// One reader: takes a folder, reads it, adds it up, until none is left.
+fn work(m: view std.sync.Mutex<Shared>, seen: Seen, control: u64) needs { Disk } {
+    let _ = Disk.priority(Disk.thread(), -1)          // other programs come first
+    let r = Reader.new()
+    let f = core.Found {}
+    let path: Vec<u16> = []
+    let have: Option<u32> = .None
+    while true {
+        let next = m.with { mut s =>
+            if have is .Some(id) {
+                s.tally.add(id, path, mut f)
+                s.busy -= 1
+                s.turns += 1
+                if s.turns % 256 == 0 {
+                    if report(control, s.tally) { s.stop = true }
+                }
+            }
+            if s.stop { Next.End }
+            else if s.tally.next(mut path) is .Some(id) { s.busy += 1; Next.Folder { id, bar: s.tally.bar() } }
+            else if s.busy == 0 { Next.End }
+            else { Next.Wait }
+        }
+        have = .None
+        match next {
+            .End => break
+            .Wait => Disk.rest(1)
+            .Folder { id, bar } => { read(path, seen, bar, mut r, mut f); have = .Some(id) }
+        }
+    }
+    let _ = Disk.priority(Disk.thread(), 0)
+}
+/// Reads everything below `path` with several readers; `.None` when stopped. Folders smaller than
+/// `floor` are folded into their parents, the `keep` biggest files are named.
+pub fn scan(path: Vec<u16>, floor: u64, keep: u64, readers: u64, control: u64) -> Option<core.Tree> needs { Disk, std.tasks.Tasks } {
+    let seen = Seen.new(path)
+    let m = std.sync.Mutex.new(Shared { tally: core.Tally.new(path.clone(), floor, keep) })
+    scope {
+        let tasks = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        for _ in 0..readers { tasks.push_linear(fork { work(m, seen, control) }) }
+        tasks.drain_with { move t => std.tasks.Task.join_ok(move t) }
+    }
+    let s = std.sync.Mutex.into_inner(move m)
+    if s.stop { return .None }
+    let Shared { tally, .. } = move s
+    .Some(tally.tree())
+}
+/// Small folders matter less on big drives: about 1/200,000 of what is used, at most 1 MB.
+pub fn floor_for(used: u64) -> u64 { std.num.min(used / 200_000, 1048576) }

@@ -1,0 +1,132 @@
+namespace core
+
+fn found(dirs: Vec<str>, size: u64) -> Found {
+    let f = Found { size, files: 1 }
+    for d in dirs { f.text.append_copy(wide(d)); f.ends.push(f.text.len().to_u32()) }
+    f
+}
+/// Runs a made-up scan: `sizes` gives each folder's own files, by path.
+fn pretend(dirs: Vec<(str, Vec<str>, u64)>, floor: u64) -> Tree {
+    let t = Tally.new(wide("X:\\"), floor, 3)
+    let path: Vec<u16> = []
+    while t.next(mut path) is .Some(id) {
+        let f = found([], 0)
+        for d in dirs { if plain(path) == d.0 { f = found(d.1.clone(), d.2) } }
+        t.add(id, path, mut f)
+    }
+    assert t.done()
+    t.tree()
+}
+fn at(t: Tree, path: str) -> Option<u32> { for i in 0..t.nodes.len() { if plain(t.path(i.to_u32())) == path { return .Some(i.to_u32()) } }; .None }
+fn size_at(t: Tree, path: str) -> u64 { if at(t, path) is .Some(i) { t.nodes[i.to_u64()].size } else { 0 } }
+
+test "sums go up, small folders are folded away but still counted" {
+    let t = pretend([("X:\\", ["a", "b"], 10), ("X:\\a", ["c", "d"], 100), ("X:\\a\\c", [], 1000), ("X:\\a\\d", [], 5), ("X:\\b", [], 7)], 50)
+    assert t.nodes[0].size == 1122 && size_at(t, "X:\\a") == 1105 && size_at(t, "X:\\a\\c") == 1000
+    assert at(t, "X:\\b") is .None && at(t, "X:\\a\\d") is .None
+    assert t.nodes[0].small == 7 && t.nodes[0].small_count == 1 && t.nodes[0].files == 5
+    for i in 0..t.nodes.len() {
+        let sum = t.nodes[i].own + t.nodes[i].small
+        for k in t.kids(i.to_u32()) { sum += t.nodes[k.to_u64()].size }
+        assert sum == t.nodes[i].size
+    }
+}
+test "the biggest files are kept in order" {
+    let t = Tally.new(wide("X:\\"), 0, 3)
+    let path: Vec<u16> = []
+    let id = t.next(mut path) ?? 9
+    let f = Found {}
+    for s in [5u64, 9, 1, 7, 3] { f.big.push(Big { size: s, path: wide("X:\\f$s") }) }
+    t.add(id, path, mut f)
+    let r = t.tree()
+    assert r.big.len() == 3 && r.big[0].size == 9 && r.big[1].size == 7 && r.big[2].size == 5
+}
+test "sizes read as Windows writes them" {
+    assert amount(0) == "0 bytes" && amount(1023) == "1023 bytes" && amount(1024) == "1.00 KB"
+    assert amount(6_700_000_000) == "6.24 GB" && amount(13_690_000_000) == "12.7 GB" && amount(248_000_000_000) == "231 GB"
+    assert amount(1_073_741_823) == "1.00 GB" && count(1234567) == "1,234,567" && count(1005) == "1,005" && count(12) == "12"
+    assert percent(1, 1000) == "<1%" && percent(1, 2) == "50%" && percent(0, 5) == "0%"
+}
+test "lines are broken between words and lose nothing" {
+    let w: Vec<f64> = Vec.filled(256, 1.0)
+    let l = wrap("one two three four", w, 9.0)
+    assert l.len() == 3 && plain(l[0]) == "one two" && plain(l[1]) == "three" && plain(l[2]) == "four"
+}
+const MB: u64 = 1048576
+test "advice finds folders, sorts by size and counts nothing twice" {
+    let t = pretend([
+        ("X:\\", ["Users", "npm-cache"], 0), ("X:\\npm-cache", [], 3 * MB), ("X:\\Users", ["me"], 0), ("X:\\Users\\me", ["AppData", "Downloads"], 0), ("X:\\Users\\me\\Downloads", [], 40 * MB),
+        ("X:\\Users\\me\\AppData", ["Local"], 0), ("X:\\Users\\me\\AppData\\Local", ["Temp"], 0), ("X:\\Users\\me\\AppData\\Local\\Temp", ["wsl-crashes"], 10 * MB), ("X:\\Users\\me\\AppData\\Local\\Temp\\wsl-crashes", [], 20 * MB)], MB)
+    let s = advice(t, 0)
+    assert s.len() == 4 && s[0].title == "Downloads" && s[0].size == 40 * MB
+    assert s[1].title == "Crash dumps" && s[1].size == 20 * MB && s[2].title == "Temporary files" && s[2].size == 10 * MB && s[3].title == "npm cache"
+}
+test "advice about single files, and none for files that belong to programs" {
+    let t = pretend([("X:\\", [], 0)], 0)
+    for p in ["C:\\hiberfil.sys", "C:\\pagefile.sys", "D:\\wsl\\u\\ext4.vhdx", "D:\\Docker\\disk\\docker_data.vhdx", "C:\\Program Files\\WSL\\system.vhd", "D:\\D\\DockerDesktopWSL\\main\\ext4.vhdx"] { t.special.push(Big { size: 5 * MB, path: wide(p) }) }
+    let s = advice(t, 2_000_000_000)
+    assert s.len() == 5
+    let names = std.text.join(s.map { x => x.title.clone() }, ",")
+    for n in ["Hibernation file", "Page file", "WSL disk", "Docker disk", "Restore points"] { assert names.contains(n) }
+}
+fn sample() -> App {
+    let a = App.new([Disk { letter: "X:", name: "Test", total: 1000 * MB, free: 200 * MB }], Theme.new(true, 0xFF00FF00))
+    let t = pretend([("X:\\", ["Users"], 0), ("X:\\Users", ["me"], 0), ("X:\\Users\\me", ["Downloads"], 5 * MB), ("X:\\Users\\me\\Downloads", [], 40 * MB)], MB)
+    let d = a.drives[0].clone()
+    a.finished(0, .Some(Report.new(move t, d)))
+    a
+}
+fn click(mut a: App, act: Act) -> Answer {
+    let _ = a.draw()
+    for s in a.spots.clone() { if s.act == act { let x = (s.at.x0 + s.at.x1) / 2.0; let y = (s.at.y0 + s.at.y1) / 2.0; let _ = a.moved(x, y); let _ = a.down(x, y); return a.up() } }
+    assert false
+    Answer {}
+}
+test "going into folders and back" {
+    let a = sample()
+    let _ = click(mut a, .Row { n: 0 })                    // the biggest: space that no file has
+    assert a.tab == .Missing
+    let _ = click(mut a, .Tab { t: .Folders })
+    let _ = click(mut a, .Row { n: 1 })
+    assert a.folder == 1 && a.rows.len() == 2
+    let _ = click(mut a, .Row { n: 0 })
+    assert a.rows.len() == 2
+    let _ = a.key(.Back)
+    assert a.folder == 1
+    let _ = click(mut a, .Crumb { id: 0 })
+    assert a.folder == 0
+}
+test "steps open, and their button names the folder" {
+    let a = sample()
+    a.w = 1000.0
+    a.h = 900.0
+    let _ = click(mut a, .Tab { t: .Clear })
+    let _ = click(mut a, .Row { n: 0 })
+    assert a.open == .Some(0)
+    let r = click(mut a, .Go { n: 0 })
+    if r.open is .Some(p) { assert plain(p) == "X:\\Users\\me\\Downloads" } else { assert false }
+}
+test "scan starts once, stops, and a press let go elsewhere does nothing" {
+    let a = sample()
+    assert click(mut a, .Scan).start && a.busy == .Some(0)
+    assert click(mut a, .Scan).stop
+    a.finished(0, .None)
+    assert a.busy is .None && a.report()
+    let _ = a.draw()
+    let s = a.spots[a.spots.len() - 1]
+    let _ = a.down(s.at.x0 + 1.0, s.at.y0 + 1.0)
+    let _ = a.moved(1.0, 1.0)
+    let r = a.up()
+    assert !r.start && r.open is .None
+}
+test "a window of any size can be drawn" {
+    let a = sample()
+    for w in [1.0f64, 300.0, 820.0, 3000.0] { for h in [1.0f64, 200.0, 520.0, 2000.0] { for u in [1.0f64, 1.25, 2.5] { for t in [Tab.Folders, .Files, .Clear, .Missing] {
+        a.w = w; a.h = h; a.ui = u; a.show(t)
+        a.open = .Some(0)
+        let _ = a.draw()
+        let _ = a.wheel(-3.0)
+        let _ = a.key(.End)
+        let _ = a.draw()
+    } } } }
+}

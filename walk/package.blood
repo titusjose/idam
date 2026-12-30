@@ -1,0 +1,11 @@
+/// Reads drives and folders through Windows. Only ever opens folders for listing.
+Package {
+    name: "walk"
+    version: "0.1.0"
+    caps: [.Clock]
+    deps: [Dep { name: "core", caps: [] }]
+    ffi: Ffi {
+        symbols: ["CreateFileW", "GetFileInformationByHandleEx", "CloseHandle", "GetLastError", "GetCompressedFileSizeW", "GetDiskFreeSpaceExW", "GetVolumeInformationW", "DeviceIoControl", "NtQueryVolumeInformationFile", "GetLogicalDrives", "GetDriveTypeW", "SetErrorMode", "Sleep", "SetThreadPriority", "GetCurrentThread"]
+        windows: Link { libs: ["ntdll"] }
+    }
+}

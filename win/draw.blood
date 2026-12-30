@@ -1,0 +1,179 @@
+/// Drawing with GDI. Shapes are mixed here, with smooth edges, into one narrow strip of pixels that is
+/// used again and again; GDI only supplies the words, as white on black, which tells how much of each
+/// pixel they cover. That keeps transparency right, so that Windows' own background (Mica) shows through.
+namespace win
+
+@repr(C) @derive(Copy) pub struct Bitmap { size: u32 = 40, w: i32 = 0, h: i32 = 0, planes: u16 = 1, bits: u16 = 32, compression: u32 = 0, bytes: u32 = 0, x: i32 = 0, y: i32 = 0, used: u32 = 0, important: u32 = 0, r: u32 = 0 }
+extern service Draw {
+    fn like(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn bitmap(dc: u64, w: i32, h: i32) -> u64 = "CreateCompatibleBitmap"
+    fn strip(dc: u64, info: Bitmap, use: u32, mut bits: u64, file: u64, at: u32) -> u64 = "CreateDIBSection"
+    fn select(dc: u64, o: u64) -> u64 = "SelectObject"
+    fn drop(o: u64) -> i32 = "DeleteObject"
+    fn drop_dc(dc: u64) -> i32 = "DeleteDC"
+    fn blit(to: u64, x: i32, y: i32, w: i32, h: i32, from: u64, fx: i32, fy: i32, op: u32) -> i32 = "BitBlt"
+    fn fill(dc: u64, x: i32, y: i32, w: i32, h: i32, op: u32) -> i32 = "PatBlt"
+    fn flush() -> i32 = "GdiFlush"
+    fn back_mode(dc: u64, mode: i32) -> i32 = "SetBkMode"
+    fn ink(dc: u64, c: u32) -> u32 = "SetTextColor"
+    fn text(dc: u64, @ptr s: [u16], n: i32, mut at: Box4, how: u32) -> i32 = "DrawTextW"
+    fn font(h: i32, w: i32, esc: i32, turn: i32, weight: i32, italic: u32, under: u32, strike: u32, set: u32, out: u32, clip: u32, quality: u32, family: u32, @ptr face: [u16]) -> u64 = "CreateFontW"
+    fn widths(dc: u64, first: u32, last: u32, @ptr mut to: [i32]) -> i32 = "GetCharWidth32W"
+    fn clip(dc: u64, l: i32, t: i32, r: i32, b: i32) -> i32 = "IntersectClipRect"
+    fn no_clip(dc: u64, none: u64) -> i32 = "SelectClipRgn"
+    fn out(@ptr mut to: [u32], from: u64, bytes: u64) = "RtlMoveMemory"
+    fn back(to: u64, @ptr from: [u32], bytes: u64) = "RtlCopyMemory"
+}
+const ROWS: i32 = 64
+const SRCCOPY: u32 = 0x00CC0020
+
+/// The fonts, made once for each screen scale.
+pub struct Painter { fonts: Vec<u64> }
+fn face(ui: f64, f: core.Face, weight: i32, name: str) -> u64 needs { Draw } { Draw.font(-(f.size() * ui + 0.5).floor().to_i32(), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, walk.ended(core.wide(name))) }
+pub fn Painter.new(ui: f64) -> Painter needs { Draw } {
+    Painter { fonts: [face(ui, .Small, 400, "Segoe UI Variable Small"), face(ui, .Body, 400, "Segoe UI Variable Text"), face(ui, .Strong, 600, "Segoe UI Variable Text"), face(ui, .Big, 600, "Segoe UI Variable Display"), face(ui, .Icon, 400, "Segoe Fluent Icons"), face(ui, .Tiny, 400, "Segoe Fluent Icons")] }
+}
+pub fn Painter.drop(p: Painter) needs { Draw } { for f in p.fonts { let _ = Draw.drop(f) } }
+fn font_of(f: core.Face) -> u64 { match f { .Small => 0, .Body => 1, .Strong => 2, .Big => 3, .Icon => 4, .Tiny => 5 } }
+/// How wide the first 256 characters of the body text are, in points.
+pub fn Painter.widths(p: Painter, ui: f64) -> Vec<f64> needs { Draw } {
+    let dc = Draw.like(0)
+    let old = Draw.select(dc, p.fonts[1])
+    let w: Vec<i32> = Vec.filled(256, 7)
+    let _ = Draw.widths(dc, 0, 255, mut w)
+    let _ = Draw.select(dc, old)
+    let _ = Draw.drop_dc(dc)
+    let out: Vec<f64> = []
+    for v in w { out.push(v.to_f64() / ui) }
+    out
+}
+
+/// `src` (colour times its own cover) over `dst`; `keep` is 255 less the cover.
+@inline(always) fn over(dst: u32, src: u32, keep: u32) -> u32 {
+    let a = (dst & 0xFF00FF) * keep + 0x800080
+    let b = (dst >> 8 & 0xFF00FF) * keep + 0x800080
+    src + ((a + (a >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF | (b + (b >> 8 & 0xFF00FF)) & 0xFF00FF00)
+}
+/// A colour times how much it covers, 0 to 255.
+@inline(always) fn times(c: u32, cover: u32) -> u32 {
+    let a = (c >> 24) * cover + 128
+    let k = (a + (a >> 8)) >> 8
+    let rb = (c & 0xFF00FF) * k + 0x800080
+    let g = (c >> 8 & 0xFF) * k + 128
+    (rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF | (g + (g >> 8)) & 0xFF00 | k << 24
+}
+fn run(mut px: Vec<u32>, from: u64, to: u64, c: u32) {
+    let keep = 255 - (c >> 24)
+    if keep == 0 { for i in from..to { px[i] = c } } else { for i in from..to { px[i] = over(px[i], c, keep) } }
+}
+/// How much of a pixel in a corner is inside a circle of radius `r`; dx, dy: distance to its centre.
+fn cover(dx: f64, dy: f64, r: f64) -> f64 { let d = r + 0.5 - (dx * dx + dy * dy).sqrt(); if d <= 0.0 { 0.0 } else if d >= 1.0 { 1.0 } else { d } }
+
+fn shape(mut px: Vec<u32>, w: i64, top: i64, rows: i64, s: core.Shape) {
+    let x0 = std.num.max(s.at.x0.to_i64(), 0)
+    let x1 = std.num.min(s.at.x1.to_i64(), w)
+    let y0 = s.at.y0.to_i64()
+    let y1 = s.at.y1.to_i64()
+    if x1 <= x0 || y1 <= y0 { return }
+    let half = std.num.min(x1 - x0, y1 - y0).to_f64() / 2.0
+    let r = if s.r > half { half } else { s.r }
+    let line = s.line.to_i64()
+    let full = times(s.ink, 255)
+    let from = std.num.max(std.num.max(y0, top), s.top.to_i64())
+    let to = std.num.min(std.num.min(y1, top + rows), s.end.to_i64())
+    let round = r.ceil().to_i64()
+    for y in from..to {
+        let base = ((y - top) * w).to_u64()
+        // distance into a corner row, 0 between the corners
+        let dy = if y < y0 + round { y0.to_f64() + r - y.to_f64() - 0.5 } else if y >= y1 - round { y.to_f64() + 0.5 - (y1.to_f64() - r) } else { 0.0 }
+        if dy <= 0.0 {
+            if line == 0 { run(mut px, base + x0.to_u64(), base + x1.to_u64(), full) }
+            else { run(mut px, base + x0.to_u64(), base + (x0 + line).to_u64(), full); run(mut px, base + (x1 - line).to_u64(), base + x1.to_u64(), full) }
+            continue
+        }
+        for k in 0..round {
+            let dx = r - k.to_f64() - 0.5
+            if dx < 0.0 { dx = 0.0 }
+            let c = cover(dx, dy, r)
+            if line > 0 { c -= cover(dx, dy, r - line.to_f64()) }
+            let a = (c * 255.0 + 0.5).to_u32()
+            if a == 0 { continue }
+            let ink = times(s.ink, a)
+            let keep = 255 - (ink >> 24)
+            let l = base + (x0 + k).to_u64()
+            let e = base + (x1 - 1 - k).to_u64()
+            px[l] = over(px[l], ink, keep)
+            if e != l { px[e] = over(px[e], ink, keep) }
+        }
+        if line == 0 || y < y0 + line || y >= y1 - line { if x1 - round > x0 + round { run(mut px, base + (x0 + round).to_u64(), base + (x1 - round).to_u64(), full) } }
+    }
+}
+
+/// Draws the whole window. `back`: what lies under everything; 0 lets Windows' background through.
+/// The memory for it is given back at once, so a resting window holds none.
+pub fn Painter.paint(p: Painter, dc: u64, s: core.Scene, w: i32, h: i32, back: u32) needs { Draw } {
+    if w > 0 && h > 0 {
+        let page = Draw.like(dc)
+        let sheet = Draw.bitmap(dc, w, h)
+        let old_sheet = Draw.select(page, sheet)
+        let mem = Draw.like(dc)
+        let bits: u64 = 0
+        let strip = Draw.strip(dc, Bitmap { w, h: -ROWS }, 0, mut bits, 0, 0)
+        let old = Draw.select(mem, strip)
+        let _ = Draw.back_mode(mem, 1)
+        let _ = Draw.ink(mem, 0xFFFFFF)
+        let n = (w * ROWS).to_u64()
+        let px: Vec<u32> = Vec.filled(n, back)
+        let ink: Vec<u32> = Vec.filled(n, 0u32)
+        let top: i32 = 0
+        while top < h && bits != 0 {
+            let rows = std.num.min(h - top, ROWS)
+            for i in 0..n { px[i] = back }
+            for q in s.shapes { shape(mut px, w.to_i64(), top.to_i64(), rows.to_i64(), q) }
+            let any = false
+            let _ = Draw.fill(mem, 0, 0, w, ROWS, 0x42)          // BLACKNESS
+            for t in s.words {
+                let y0 = std.num.max(t.at.y0, t.top).to_i32()
+                let y1 = std.num.min(t.at.y1, t.end).to_i32()
+                if y1 <= top || y0 >= top + rows || t.text.is_empty() { continue }
+                any = true
+                let _ = Draw.select(mem, p.fonts[font_of(t.face)])
+                let cut = t.at.y0 < t.top || t.at.y1 > t.end
+                if cut { let _ = Draw.clip(mem, 0, y0 - top, w, y1 - top) }
+                let at = Box4 { l: t.at.x0.to_i32(), t: t.at.y0.to_i32() - top, r: t.at.x1.to_i32(), b: t.at.y1.to_i32() - top }
+                let how: u32 = 0x824 | (match t.side { .Left => 0, .Middle => 1, .Right => 2 }) | (if t.path { 0x4000 } else { 0x8000 })
+                let _ = Draw.text(mem, t.text, t.text.len().to_i32(), mut at, how)
+                if cut { let _ = Draw.no_clip(mem, 0) }
+            }
+            if any {
+                let _ = Draw.flush()
+                Draw.out(mut ink, bits, n * 4)
+                for t in s.words {
+                    let y0 = std.num.max(std.num.max(t.at.y0, t.top).to_i32(), top)
+                    let y1 = std.num.min(std.num.min(t.at.y1, t.end).to_i32(), top + rows)
+                    let x0 = std.num.max(t.at.x0.to_i32(), 0)
+                    let x1 = std.num.min(t.at.x1.to_i32(), w)
+                    for y in y0..y1 {
+                        let line = ((y - top) * w).to_u64()
+                        for x in x0..x1 {
+                            let i = line + x.to_u64()
+                            let c = ink[i] >> 8 & 0xFF
+                            if c != 0 { let k = times(t.ink, c); px[i] = over(px[i], k, 255 - (k >> 24)) }
+                        }
+                    }
+                }
+            }
+            Draw.back(bits, px, n * 4)
+            let _ = Draw.blit(page, 0, top, w, rows, mem, 0, 0, SRCCOPY)
+            let _ = Draw.flush()
+            top += rows
+        }
+        let _ = Draw.blit(dc, 0, 0, w, h, page, 0, 0, SRCCOPY)
+        let _ = Draw.select(mem, old)
+        let _ = Draw.drop(strip)
+        let _ = Draw.drop_dc(mem)
+        let _ = Draw.select(page, old_sheet)
+        let _ = Draw.drop(sheet)
+        let _ = Draw.drop_dc(page)
+    }
+}

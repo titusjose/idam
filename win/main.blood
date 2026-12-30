@@ -1,0 +1,277 @@
+/// The window for Windows 11: one message loop, and one task that scans. What is shown and what the
+/// mouse and keys do is in core/window.blood.
+///     disk-space [DRIVE] [--light | --dark]      DRIVE, such as C, is scanned at once
+namespace win
+
+@repr(C) @derive(Copy) pub struct WndClass { size: u32, style: u32, proc: std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>, cls_extra: i32, wnd_extra: i32, instance: u64, icon: u64, cursor: u64, brush: u64, menu: u64, name: u64, small_icon: u64 }
+@repr(C) @derive(Copy) pub struct Box4 { l: i32 = 0, t: i32 = 0, r: i32 = 0, b: i32 = 0 }
+@repr(C) @derive(Copy) pub struct Message { hwnd: u64 = 0, msg: u32 = 0, w: u64 = 0, l: i64 = 0, time: u32 = 0, x: i32 = 0, y: i32 = 0, extra: u32 = 0 }
+@repr(C) @derive(Copy) pub struct Paint { dc: u64 = 0, erase: i32 = 0, l: i32 = 0, t: i32 = 0, r: i32 = 0, b: i32 = 0, restore: i32 = 0, update: i32 = 0, r0: u32 = 0, r1: u32 = 0, r2: u32 = 0, r3: u32 = 0, r4: u32 = 0, r5: u32 = 0, r6: u32 = 0, r7: u32 = 0 }
+@repr(C) @derive(Copy) pub struct Track { size: u32 = 24, flags: u32 = 2, hwnd: u64 = 0, hover: u32 = 0 }
+
+pub extern service User {
+    fn register(c: WndClass) -> u16 = "RegisterClassExA"
+    fn create(ex: u32, cls: std.ffi.CStr, title: std.ffi.CStr, style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExA"
+    fn show(hwnd: u64, how: i32) -> i32 = "ShowWindow"
+    fn next(mut m: Message, hwnd: u64, lo: u32, hi: u32) -> i32 = "GetMessageA"
+    fn translate(m: Message) -> i32 = "TranslateMessage"
+    fn dispatch(m: Message) -> i64 = "DispatchMessageA"
+    fn default(hwnd: u64, msg: u32, w: u64, l: i64) -> i64 = "DefWindowProcA"
+    fn quit(code: i32) = "PostQuitMessage"
+    fn begin(hwnd: u64, mut p: Paint) -> u64 = "BeginPaint"
+    fn end(hwnd: u64, p: Paint) -> i32 = "EndPaint"
+    fn redraw(hwnd: u64, r: u64, erase: i32) -> i32 = "InvalidateRect"
+    fn capture(hwnd: u64) -> u64 = "SetCapture"
+    fn release() -> i32 = "ReleaseCapture"
+    fn track(mut t: Track) -> i32 = "TrackMouseEvent"
+    fn dpi(hwnd: u64) -> u32 = "GetDpiForWindow"
+    fn system_dpi() -> u32 = "GetDpiForSystem"
+    fn timer(hwnd: u64, id: u64, ms: u32, f: u64) -> u64 = "SetTimer"
+    fn stop_timer(hwnd: u64, id: u64) -> i32 = "KillTimer"
+    fn destroy(hwnd: u64) -> i32 = "DestroyWindow"
+    fn key_down(k: i32) -> i16 = "GetKeyState"
+    fn cursor(instance: u64, id: u64) -> u64 = "LoadCursorA"
+    fn module(name: u64) -> u64 = "GetModuleHandleA"
+    fn image(instance: u64, id: u64, kind: u32, w: i32, h: i32, how: u32) -> u64 = "LoadImageA"
+    fn set_data(hwnd: u64, at: i32, v: u64) -> u64 = "SetWindowLongPtrA"
+    fn data(hwnd: u64, at: i32) -> u64 = "GetWindowLongPtrA"
+    fn dpi_aware(ctx: i64) -> i32 = "SetProcessDpiAwarenessContext"
+    fn place(hwnd: u64, after: u64, x: i32, y: i32, w: i32, h: i32, how: u32) -> i32 = "SetWindowPos"
+    fn put(to: u64, @ptr from: [i32], bytes: u64) = "RtlMoveMemory"
+    fn take(@ptr mut to: [i32], from: u64, bytes: u64) = "RtlCopyMemory"
+    fn look(hwnd: u64, what: u32, @ptr v: [i32], bytes: u32) -> i32 = "DwmSetWindowAttribute"
+    fn frame(hwnd: u64, @ptr margins: [i32]) -> i32 = "DwmExtendFrameIntoClientArea"
+    fn setting(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, @ptr mut to: [u8], mut bytes: u32) -> i32 = "RegGetValueW"
+    fn launch(hwnd: u64, @ptr verb: [u16], @ptr file: [u16], @ptr args: [u16], dir: u64, how: i32) -> i64 = "ShellExecuteW"
+    fn windows(@ptr mut to: [u16], n: u32) -> u32 = "GetWindowsDirectoryW"
+}
+shareable extern service Bell {
+    fn make(sec: u64, manual: i32, on: i32, name: u64) -> u64 = "CreateEventW"
+    fn ring(h: u64) -> i32 = "SetEvent"
+    fn wait(h: u64, ms: u32) -> u32 = "WaitForSingleObject"
+}
+extern service Proc { @c_symbol("ds_wnd_proc") fn address() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64> }
+
+/// Between the window and the scanning task: what to scan, and what came out.
+struct Desk { want: Option<(u64, core.Disk)> = .None, quit: bool = false, done: Option<(u64, Option<core.Report>)> = .None }
+/// `asked`: 1 light, 2 dark, 0 as Windows is set.
+struct State { app: core.App, pen: Painter, desk: u64, control: u64, bell: u64, asked: u32, mica: bool = false, painted: bool = false, tracked: bool = false }
+const USERDATA: i32 = -21
+
+fn low(l: i64) -> f64 { let v = l & 0xffff; (if v > 32767 { v - 65536 } else { v }).to_f64() }
+fn high(l: i64) -> f64 { low(l >> 16) }
+fn text(s: str) -> Vec<u16> { walk.ended(core.wide(s)) }
+
+/// A number from the user's settings.
+fn setting(key: str, name: str, at: u64, other: u32) -> u32 needs { User } {
+    let v: Vec<u8> = Vec.filled(64, 0u8)
+    let n: u32 = 64
+    if User.setting(0xFFFF_FFFF_8000_0001, text(key), text(name), 0xFFFF, 0, mut v, mut n) != 0 || n.to_u64() < at + 4 { return other }
+    std.bytes.load_u32_le(v, at)
+}
+fn dark_now(asked: u32) -> bool needs { User } { if asked == 0 { setting("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 0, 1) == 0 } else { asked == 2 } }
+/// Windows keeps its accent colour in eight shades, light to dark, as R G B x.
+fn theme(dark: bool) -> core.Theme needs { User } {
+    let c = setting("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", "AccentPalette", if dark { 4 } else { 16 }, if dark { 0xFFC24C } else { 0xB85F00 })
+    core.Theme.new(dark, 0xFF000000 | (c & 0xFF) << 16 | c & 0xFF00 | c >> 16 & 0xFF)
+}
+fn dress(hwnd: u64) needs { User } {
+    let asked = std.hot.try_with_box<State, u32>(User.data(hwnd, USERDATA)) { s => s.asked } ?? 0
+    let dark = dark_now(asked)
+    let t = theme(dark)
+    let _ = User.look(hwnd, 20, [if dark { 1i32 } else { 0i32 }], 4)          // dark title bar
+    let mica = User.look(hwnd, 38, [2i32], 4) == 0                            // Mica, from Windows 11 22H2
+    let _ = if mica { User.frame(hwnd, [-1i32, -1, -1, -1]) } else { 0 }
+    let _ = std.hot.try_with_box_mut<State, bool>(User.data(hwnd, USERDATA)) { mut s => s.app.theme = t; s.mica = mica; true }
+    let _ = User.redraw(hwnd, 0, 0)
+}
+fn rescale(hwnd: u64, dpi: u32) needs { User, Draw } {
+    let ui = if dpi < 48 { 1.0 } else { dpi.to_f64() / 96.0 }
+    let _ = std.hot.try_with_box_mut<State, bool>(User.data(hwnd, USERDATA)) { mut s =>
+        s.pen.drop()
+        s.pen = Painter.new(ui)
+        s.app.ui = ui
+        s.app.width = s.pen.widths(ui)
+        true
+    }
+}
+fn paint(hwnd: u64) needs { User, Draw } {
+    let p = Paint {}
+    let dc = User.begin(hwnd, mut p)
+    let _ = std.hot.try_with_box_mut<State, bool>(User.data(hwnd, USERDATA)) { mut s =>
+        let scene = s.app.draw()
+        s.pen.paint(dc, scene, s.app.w.to_i32(), s.app.h.to_i32(), if s.mica { 0 } else { s.app.theme.solid })
+        s.painted = true
+        true
+    }
+    let _ = User.end(hwnd, p)
+}
+/// Opens a folder in Explorer, or a page of Settings. Nothing is ever run from what a scan found:
+/// Explorer is given the path to show.
+fn launch(hwnd: u64, what: Vec<u16>, select: bool) needs { User } {
+    if core.holds(what, "ms-settings:") { let _ = User.launch(hwnd, text("open"), walk.ended(what), [0u16], 0, 1); return }
+    let dir: Vec<u16> = Vec.filled(300, 0u16)
+    let n = User.windows(mut dir, 260).to_u64()
+    let exe = dir[0..n].to_vec()
+    exe.append_copy(core.wide("\\explorer.exe"))
+    let args: Vec<u16> = if select { core.wide("/select,") } else { [] }
+    let plain = what[what.len() - 1] == 92 || core.holds(what, "shell:")          // "C:\" in quotes is misread
+    if !plain { args.push(34) }
+    args.append_copy(what)
+    if !plain { args.push(34) }
+    let _ = User.launch(hwnd, text("open"), walk.ended(exe), walk.ended(args), 0, 1)
+}
+/// Does what the shared code asks. The state is not in use here: some calls come straight back into
+/// `wnd_proc`.
+fn carry_out(hwnd: u64, a: core.Answer) needs { User, Bell } {
+    if a.grab { let _ = User.capture(hwnd) }
+    if a.release { let _ = User.release() }
+    let state = User.data(hwnd, USERDATA)
+    if a.start {
+        let _ = std.hot.try_with_box_mut<State, bool>(state) { mut s =>
+            let n = s.app.cur
+            let d = s.app.drives[n].clone()
+            let ok = tell_desk(s.desk, .Some((n, d)), false)
+            if ok { let _ = Bell.ring(s.bell) }
+            ok
+        }
+        let _ = User.timer(hwnd, 1, 100, 0)
+    }
+    if a.stop { let c = std.hot.try_with_box<State, u64>(state) { s => s.control } ?? 0; stop_scan(c) }
+    if a.redraw { let _ = User.redraw(hwnd, 0, 0) }
+    if a.open is .Some(what) { launch(hwnd, what, a.select) }
+}
+/// Both boxes are shared with the scanning task, which holds them only for moments.
+fn tell_desk(desk: u64, want: Option<(u64, core.Disk)>, quit: bool) -> bool {
+    for _ in 0..1000000 {
+        let ok = std.hot.try_with_box_mut<Desk, bool>(desk) { mut d => if !(want is .None) { d.want = want.clone() }; if quit { d.quit = true }; true }
+        if ok ?? false { return true }
+    }
+    false
+}
+fn stop_scan(control: u64) { for _ in 0..1000000 { let ok = std.hot.try_with_box_mut<walk.Control, bool>(control) { mut c => c.stop = true; true }; if ok ?? false { return } } }
+/// Ten times a second during a scan.
+fn look_in(hwnd: u64) needs { User } {
+    let state = User.data(hwnd, USERDATA)
+    let over = std.hot.try_with_box_mut<State, bool>(state) { mut s =>
+        let far = std.hot.try_with_box<walk.Control, core.Far>(s.control) { c => core.Far { files: c.files, folders: c.folders, bytes: c.bytes, skipped: c.skipped } }
+        if far is .Some(f) { s.app.far = f }
+        let done = std.hot.try_with_box_mut<Desk, Option<(u64, Option<core.Report>)>>(s.desk) { mut d => std.mem.replace(mut d.done, Option<(u64, Option<core.Report>)>.None) }
+        if move done is .Some(x) { if move x is .Some(r) { let (n, report) = move r; s.app.finished(n, move report); true } else { false } } else { false }
+    } ?? false
+    if over { let _ = User.stop_timer(hwnd, 1) }
+    let _ = User.redraw(hwnd, 0, 0)
+}
+/// The scanning task: sleeps until there is something to scan.
+fn scanner(desk: u64, control: u64, bell: u64) needs { Bell, walk.Disk, std.tasks.Tasks } {
+    while true {
+        let _ = Bell.wait(bell, 0xFFFF_FFFF)
+        let quit = std.hot.try_with_box<Desk, bool>(desk) { d => d.quit } ?? false
+        if quit { return }
+        let want = std.hot.try_with_box_mut<Desk, Option<(u64, core.Disk)>>(desk) { mut d => std.mem.replace(mut d.want, Option<(u64, core.Disk)>.None) } ?? .None
+        let .Some(job) = move want else { continue }
+        let (n, d) = move job
+        let _ = std.hot.try_with_box_mut<walk.Control, bool>(control) { mut c => c.stop = false; c.files = 0; c.folders = 0; c.bytes = 0; c.skipped = 0; true }
+        let root = core.wide("${d.letter}\\")
+        let readers = std.num.clamp(std.tasks.Tasks.width(), 2, 8)
+        let tree = walk.scan(root, walk.floor_for(d.total - d.free), 200, readers, control)
+        let report: Option<core.Report> = if move tree is .Some(t) { .Some(core.Report.new(move t, d)) } else { .None }
+        let out = Option.Some((n, move report))
+        let _ = std.hot.with_box_mut<Desk, bool>(desk) { mut k => k.done = move out; true }
+    }
+}
+fn on_key(w: u64, ctrl: bool, shift: bool) -> Option<core.Key> {
+    match w { 0x26 => .Some(.Up), 0x28 => .Some(.Down), 0x0D | 0x20 | 0x27 => .Some(.Enter), 0x08 | 0x25 => .Some(.Back), 0x1B => .Some(.Escape), 0x74 => .Some(.Again), 0x09 => .Some(if shift { .LastTab } else { .NextTab }), 0x21 => .Some(.PageUp), 0x22 => .Some(.PageDown), 0x24 => .Some(.Home), 0x23 => .Some(.End), _ => .None }
+}
+
+@c_fn("ds_wnd_proc")
+pub fn wnd_proc(hwnd: u64, msg: u32, w: u64, l: i64) -> i64 {
+    provide { User, Bell, Draw } {
+        let state = User.data(hwnd, USERDATA)
+        if state == 0 { return User.default(hwnd, msg, w, l) }
+        let act: Option<core.Answer> = match msg {
+            0x000F => { paint(hwnd); return 0 }
+            0x0014 => return 1                            // WM_ERASEBKGND: the paint covers everything
+            0x0002 => { User.quit(0); return 0 }          // WM_DESTROY
+            0x0005 => {                                   // WM_SIZE; a minimised window has no size
+                if w != 1 { let _ = std.hot.try_with_box_mut<State, bool>(state) { mut s => s.app.w = low(l); s.app.h = high(l); true }; let _ = User.redraw(hwnd, 0, 0) }
+                return 0
+            }
+            0x0024 => {                                   // WM_GETMINMAXINFO: the smallest size
+                let ui = User.dpi(hwnd).to_f64() / 96.0
+                User.put(l.to_u64() + 24, [(820.0 * ui).to_i32(), (520.0 * ui).to_i32()], 8)
+                return 0
+            }
+            0x02E0 => {                                   // WM_DPICHANGED: moved to another screen
+                let r: Vec<i32> = Vec.filled(4, 0)
+                User.take(mut r, l.to_u64(), 16)
+                rescale(hwnd, (w & 0xFFFF).to_u32())
+                let _ = User.place(hwnd, 0, r[0], r[1], r[2] - r[0], r[3] - r[1], 0x14)
+                return 0
+            }
+            0x001A | 0x0320 => { dress(hwnd); return 0 }  // settings or accent colour changed
+            0x0113 => { look_in(hwnd); return 0 }
+            0x0200 => {
+                // ask once per visit to be told when the mouse leaves
+                if !(std.hot.try_with_box_mut<State, bool>(state) { mut s => let was = s.tracked; s.tracked = true; was } ?? true) { let t = Track { hwnd }; let _ = User.track(mut t) }
+                std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.moved(low(l), high(l)) }
+            }
+            0x02A3 => std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.tracked = false; s.app.left() }
+            0x0201 => std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.down(low(l), high(l)) }
+            0x0202 => std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.up() }
+            0x0215 => std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.cancel() }          // the mouse was taken away
+            0x020A => std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.wheel(high((w & 0xffffffff).to_i64()) / 120.0) }
+            0x0100 => {
+                let .Some(k) = on_key(w, User.key_down(0x11) < 0, User.key_down(0x10) < 0) else { return User.default(hwnd, msg, w, l) }
+                std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.key(k) }
+            }
+            _ => return User.default(hwnd, msg, w, l)
+        }
+        if act is .Some(a) { carry_out(hwnd, a) }
+        0
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process } {
+    provide { User, Proc, Bell, Draw, walk.Disk, std.tasks.PoolTasks } {
+        let asked: u32 = 0
+        let first: Option<u8> = .None
+        for a in std.os.args() { if a == "--light" { asked = 1 } else if a == "--dark" { asked = 2 } else if !a.is_empty() { first = .Some(a.byte(0) & 0xDF) } }
+        let _ = User.dpi_aware(-4)
+        let list: Vec<core.Disk> = []
+        for d in walk.drives() { let (table, aside) = walk.overhead(d.root); list.push(core.Disk { letter: core.plain(d.root[0..2]), name: d.name.clone(), total: d.total, free: d.free, table, aside }) }
+        let ui = User.system_dpi().to_f64() / 96.0
+        let app = core.App.new(move list, theme(dark_now(asked)))
+        for n in 0..app.drives.len() { if first is .Some(c) { if app.drives[n].letter.byte(0) == c { app.cur = n } } }
+        let desk = std.hot.box_new_shared(Desk {})
+        let control = walk.control()
+        let bell = Bell.make(0, 0, 0, 0)
+        let state = std.hot.box_new(State { app, pen: Painter.new(1.0), desk, control, bell, asked })
+        let me = User.module(0)
+        let small = (16.0 * ui + 0.5).to_i32()
+        let _ = User.register(WndClass { size: 80, style: 3, proc: Proc.address(), cls_extra: 0, wnd_extra: 0, instance: me, icon: User.image(me, 1, 1, small * 2, small * 2, 0), cursor: User.cursor(0, 32512), brush: 0, menu: 0, name: c"DiskSpaceWindow".as_ptr(), small_icon: User.image(me, 1, 1, small, small, 0) })
+        let hwnd = User.create(0, c"DiskSpaceWindow", c"Disk Space", 0x00CF0000, -2147483648, -2147483648, (1000.0 * ui).to_i32(), (720.0 * ui).to_i32(), 0, 0, me, 0)
+        if hwnd == 0 { std.sys.Stdio.eprintln("Windows refused the window."); std.sys.Process.exit(1) }
+        let _ = User.set_data(hwnd, USERDATA, state)
+        rescale(hwnd, User.dpi(hwnd))
+        dress(hwnd)
+        // the size came before the state did
+        let _ = User.place(hwnd, 0, 0, 0, (1000.0 * ui).to_i32() + 1, (720.0 * ui).to_i32(), 0x16)
+        let _ = User.show(hwnd, 5)
+        scope {
+            let task = fork { scanner(desk, control, bell) }
+            if !(first is .None) { let a = std.hot.try_with_box_mut<State, core.Answer>(state) { mut s => s.app.key(.Again) }; if a is .Some(x) { carry_out(hwnd, x) } }
+            let told = false
+            let m = Message {}
+            while User.next(mut m, 0, 0, 0) > 0 {
+                let _ = User.translate(m)
+                let _ = User.dispatch(m)
+                if !told && (std.hot.try_with_box<State, bool>(state) { s => s.painted } ?? false) { told = true; std.sys.Stdio.write_out("painted\n") catch { _ => () } }
+            }
+            stop_scan(control)
+            let _ = tell_desk(desk, .None, true)
+            let _ = Bell.ring(bell)
+            std.tasks.Task.join_ok(move task)
+        }
+    }
+}

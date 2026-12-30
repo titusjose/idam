@@ -1,0 +1,1 @@
+Workspace { members: ["core", "walk", "cli", "win"], toolchain: "0.0.26" }

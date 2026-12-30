@@ -1,0 +1,108 @@
+/// The same drawing with Direct2D and DirectWrite, only to compare. It draws
+/// into a GDI surface, the lightest way Direct2D has that keeps transparency. tools/compare-drawing.sh builds the
+/// app with this file in place of win/draw.blood. COM methods are called by their place in the table.
+namespace win
+
+@repr(C) @derive(Copy) pub struct RectF { l: f32, t: f32, r: f32, b: f32 }
+@repr(C) @derive(Copy) pub struct Rounded { l: f32, t: f32, r: f32, b: f32, rx: f32, ry: f32 }
+@repr(C) @derive(Copy) pub struct Colour { r: f32, g: f32, b: f32, a: f32 }
+@repr(C) @derive(Copy) pub struct Target { kind: u32 = 0, format: u32 = 87, alpha: u32 = 1, dx: f32 = 96.0, dy: f32 = 96.0, usage: u32 = 0, level: u32 = 0 }
+extern service Draw {
+    fn peek(@ptr mut to: [u64], from: u64, bytes: u64) = "RtlMoveMemory"
+    fn d2d(kind: u32, @ptr iid: [u8], options: u64, mut out: u64) -> i32 = "D2D1CreateFactory"
+    fn dwrite(kind: u32, @ptr iid: [u8], mut out: u64) -> i32 = "DWriteCreateFactory"
+    fn like(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn drop_dc(dc: u64) -> i32 = "DeleteDC"
+    fn drop(o: u64) -> i32 = "DeleteObject"
+    fn select(dc: u64, o: u64) -> u64 = "SelectObject"
+    fn font(h: i32, w: i32, esc: i32, turn: i32, weight: i32, italic: u32, under: u32, strike: u32, set: u32, out: u32, clip: u32, quality: u32, family: u32, @ptr face: [u16]) -> u64 = "CreateFontW"
+    fn widths(dc: u64, first: u32, last: u32, @ptr mut to: [i32]) -> i32 = "GetCharWidth32W"
+    @indirect fn target(f: u64, me: u64, t: Target, mut out: u64) -> i32
+    @indirect fn brush(f: u64, me: u64, c: Colour, props: u64, mut out: u64) -> i32
+    @indirect fn colour(f: u64, me: u64, c: Colour)
+    @indirect fn bind(f: u64, me: u64, dc: u64, at: Box4) -> i32
+    @indirect fn none(f: u64, me: u64)
+    @indirect fn clear(f: u64, me: u64, c: Colour)
+    @indirect fn finish(f: u64, me: u64, a: u64, b: u64) -> i32
+    @indirect fn round(f: u64, me: u64, r: Rounded, brush: u64)
+    @indirect fn ring(f: u64, me: u64, r: Rounded, brush: u64, width: f32, style: u64)
+    @indirect fn clip(f: u64, me: u64, r: RectF, mode: u32)
+    @indirect fn text(f: u64, me: u64, @ptr s: [u16], n: u32, format: u64, r: RectF, brush: u64, options: u32, measure: u32)
+    @indirect fn format(f: u64, me: u64, @ptr name: [u16], fonts: u64, weight: u32, style: u32, stretch: u32, size: f32, @ptr locale: [u16], mut out: u64) -> i32
+    @indirect fn set(f: u64, me: u64, v: u32) -> i32
+}
+pub struct Painter { fonts: Vec<u64>, target: u64 = 0, brush: u64 = 0 }
+/// Method `n` of a COM object.
+fn way(me: u64, n: u64) -> u64 needs { Draw } { let v: Vec<u64> = [0]; Draw.peek(mut v, me, 8); let t = v[0] + n * 8; Draw.peek(mut v, t, 8); v[0] }
+fn guid(a: u32, b: u16, c: u16, d: [u8]) -> Vec<u8> { let v: Vec<u8> = []; v.push_u32_le(a); v.push_u16_le(b); v.push_u16_le(c); v.push_bytes(d); v }
+const NAMES: [str; 6] = ["Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe Fluent Icons", "Segoe Fluent Icons"]
+/// Three formats for each face: left, middle, right.
+pub fn Painter.new(ui: f64) -> Painter needs { Draw } {
+    let maker: u64 = 0
+    let _ = Draw.dwrite(0, guid(0xb859ee5a, 0xd838, 0x4b5b, [0xa2, 0xe8, 0x1a, 0xdc, 0x7d, 0x93, 0xdb, 0x48]), mut maker)
+    let sizes: [f64; 6] = [12.0, 14.0, 14.0, 28.0, 18.0, 11.0]
+    let fonts: Vec<u64> = []
+    for i in 0..6u64 { for side in 0..3u32 {
+        let f: u64 = 0
+        let _ = Draw.format(way(maker, 15), maker, walk.ended(core.wide(NAMES[i])), 0, if i == 2 || i == 3 { 600 } else { 400 }, 0, 5, (sizes[i] * ui).to_f32(), walk.ended(core.wide("en")), mut f)
+        let _ = Draw.set(way(f, 3), f, if side == 0 { 0 } else if side == 1 { 2 } else { 1 })
+        let _ = Draw.set(way(f, 4), f, 2)
+        let _ = Draw.set(way(f, 5), f, 1)
+        fonts.push(f)
+    } }
+    Painter { fonts }
+}
+pub fn Painter.drop(p: Painter) needs { Draw } { for f in p.fonts { Draw.none(way(f, 2), f) } }
+pub fn Painter.widths(_p: Painter, ui: f64) -> Vec<f64> needs { Draw } {
+    let dc = Draw.like(0)
+    let f = Draw.font(-(14.0 * ui + 0.5).floor().to_i32(), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, walk.ended(core.wide("Segoe UI Variable Text")))
+    let old = Draw.select(dc, f)
+    let w: Vec<i32> = Vec.filled(256, 7)
+    let _ = Draw.widths(dc, 0, 255, mut w)
+    let _ = Draw.select(dc, old)
+    let _ = Draw.drop(f)
+    let _ = Draw.drop_dc(dc)
+    let out: Vec<f64> = []
+    for v in w { out.push(v.to_f64() / ui) }
+    out
+}
+fn colour(c: u32) -> Colour { Colour { r: ((c >> 16 & 0xFF).to_f64() / 255.0).to_f32(), g: ((c >> 8 & 0xFF).to_f64() / 255.0).to_f32(), b: ((c & 0xFF).to_f64() / 255.0).to_f32(), a: ((c >> 24).to_f64() / 255.0).to_f32() } }
+fn font_of(f: core.Face) -> u64 { match f { .Small => 0, .Body => 1, .Strong => 2, .Big => 3, .Icon => 4, .Tiny => 5 } }
+pub fn Painter.paint(mut p: Painter, dc: u64, s: core.Scene, w: i32, h: i32, back: u32) needs { Draw } {
+    if w <= 0 || h <= 0 { return }
+    if p.target == 0 {
+        let maker: u64 = 0
+        let _ = Draw.d2d(0, guid(0x06152247, 0x6f50, 0x465a, [0x92, 0x45, 0x11, 0x8b, 0xfd, 0x3b, 0x60, 0x07]), 0, mut maker)
+        let _ = Draw.target(way(maker, 16), maker, Target { kind: KIND }, mut p.target)
+        if p.target == 0 { return }
+        let _ = Draw.brush(way(p.target, 8), p.target, colour(0xFFFFFFFF), 0, mut p.brush)
+    }
+    let me = p.target
+    let _ = Draw.bind(way(me, 57), me, dc, Box4 { r: w, b: h })
+    Draw.none(way(me, 48), me)
+    Draw.clear(way(me, 47), me, colour(back))
+    let ink = way(p.brush, 8)
+    let fill = way(me, 19)
+    let ring = way(me, 18)
+    let clip = way(me, 45)
+    let free = way(me, 46)
+    let text = way(me, 27)
+    for q in s.shapes {
+        Draw.colour(ink, p.brush, colour(q.ink))
+        Draw.clip(clip, me, RectF { l: 0.0, t: q.top.to_f32(), r: w.to_f64().to_f32(), b: q.end.to_f32() }, 1)
+        let half = if q.at.x1 - q.at.x0 < q.at.y1 - q.at.y0 { (q.at.x1 - q.at.x0) / 2.0 } else { (q.at.y1 - q.at.y0) / 2.0 }
+        let r = if q.r > half { half } else { q.r }
+        let e = q.line / 2.0
+        let at = Rounded { l: (q.at.x0 + e).to_f32(), t: (q.at.y0 + e).to_f32(), r: (q.at.x1 - e).to_f32(), b: (q.at.y1 - e).to_f32(), rx: r.to_f32(), ry: r.to_f32() }
+        if q.line > 0.0 { Draw.ring(ring, me, at, p.brush, q.line.to_f32(), 0) } else { Draw.round(fill, me, at, p.brush) }
+        Draw.none(free, me)
+    }
+    for t in s.words {
+        Draw.colour(ink, p.brush, colour(t.ink))
+        Draw.clip(clip, me, RectF { l: t.at.x0.to_f32(), t: std.num.max(t.at.y0.to_i32(), t.top.to_i32()).to_f64().to_f32(), r: t.at.x1.to_f32(), b: std.num.min(t.at.y1.to_i32(), t.end.to_i32()).to_f64().to_f32() }, 1)
+        let side: u64 = match t.side { .Left => 0, .Middle => 1, .Right => 2 }
+        Draw.text(text, me, t.text, t.text.len().to_u32(), p.fonts[font_of(t.face) * 3 + side], RectF { l: t.at.x0.to_f32(), t: t.at.y0.to_f32(), r: t.at.x1.to_f32(), b: t.at.y1.to_f32() }, p.brush, 0, 0)
+        Draw.none(free, me)
+    }
+    let _ = Draw.finish(way(me, 49), me, 0, 0)
+}

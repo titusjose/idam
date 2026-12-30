@@ -1,0 +1,74 @@
+/// Colours, shapes and words. A window draws a `Scene`: first the shapes in order, then the words.
+namespace core
+
+/// Colours are 0xAARRGGBB; what lets the window's own background through has a low AA.
+@derive(Copy) pub struct Theme { text: u32, second: u32, third: u32, card: u32, edge: u32, over: u32, down: u32, track: u32, accent: u32, on_accent: u32, good: u32, warn: u32, bad: u32, solid: u32 }
+/// `accent`: Windows' accent colour in the shade meant for this theme.
+pub fn Theme.new(dark: bool, accent: u32) -> Theme {
+    if dark { Theme { text: 0xFFFFFFFF, second: 0xC8FFFFFF, third: 0x8BFFFFFF, card: 0x0EFFFFFF, edge: 0x33000000, over: 0x12FFFFFF, down: 0x0AFFFFFF, track: 0x24FFFFFF, accent, on_accent: 0xFF000000, good: 0xFF6CCB5F, warn: 0xFFFCE100, bad: 0xFFFF99A4, solid: 0xFF202020 } }
+    else { Theme { text: 0xE4000000, second: 0x9E000000, third: 0x82000000, card: 0xB3FFFFFF, edge: 0x14000000, over: 0x0B000000, down: 0x06000000, track: 0x1C000000, accent, on_accent: 0xFFFFFFFF, good: 0xFF0F7B0F, warn: 0xFF8A5100, bad: 0xFFC42B1C, solid: 0xFFF3F3F3 } }
+}
+fn faint(c: u32, a: u32) -> u32 { c & 0xFFFFFF | a << 24 }
+
+@derive(Copy) pub struct Box { x0: f64, y0: f64, x1: f64, y1: f64 }
+fn Box.has(b: Box, x: f64, y: f64) -> bool { x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1 }
+/// `r`: corner radius. `line`: 0 for a filled shape, else the width of its outline. Seen only between
+/// `top` and `end`.
+@derive(Copy) pub struct Shape { at: Box, r: f64, line: f64, ink: u32, top: f64, end: f64 }
+@derive(Copy, Eq) pub enum Face { Small, Body, Strong, Big, Icon, Tiny }
+/// Text size of each face, in points of 1/96 inch.
+pub fn Face.size(f: Face) -> f64 { match f { .Small => 12.0, .Body => 14.0, .Strong => 14.0, .Big => 28.0, .Icon => 18.0, .Tiny => 11.0 } }
+@derive(Copy, Eq) pub enum Side { Left, Middle, Right }
+/// One line, centred between the top and bottom of its box. `path`: shorten in the middle.
+pub struct Words { at: Box, face: Face, side: Side, ink: u32, text: Vec<u16>, path: bool, top: f64, end: f64 }
+pub struct Scene { shapes: Vec<Shape> = [], words: Vec<Words> = [] }
+
+/// 12.3 GB, as Windows counts: 1 GB is 1,073,741,824 bytes.
+pub fn amount(n: u64) -> str {
+    if n < 1024 { return "$n bytes" }
+    let v = n.to_f64() / 1024.0
+    let u: u64 = 0
+    while v >= 999.5 && u < 3 { v /= 1024.0; u += 1 }
+    let unit = match u { 0 => "KB", 1 => "MB", 2 => "GB", _ => "TB" }
+    if v >= 99.95 { return "${(v + 0.5).floor().to_u64()} $unit" }
+    let places: u64 = if v >= 9.995 { 10 } else { 100 }
+    let k = (v * places.to_f64() + 0.5).floor().to_u64()
+    let part = k % places
+    if places == 10 { "${k / 10}.$part $unit" } else { "${k / 100}.${part / 10}${part % 10} $unit" }
+}
+/// 1,234,567
+pub fn count(n: u64) -> str {
+    if n < 1000 { return "$n" }
+    let r = n % 1000
+    "${count(n / 1000)},${r / 100}${r / 10 % 10}${r % 10}"
+}
+pub fn percent(part: u64, whole: u64) -> str {
+    if whole == 0 { return "" }
+    let p = part.to_f64() * 100.0 / whole.to_f64()
+    if part > 0 && p < 1.0 { "<1%" } else { "${(p + 0.5).floor().to_u64()}%" }
+}
+/// Breaks text into lines no wider than `w`. `width`: how wide the first 256 characters are.
+pub fn wrap(s: str, width: Vec<f64>, w: f64) -> Vec<Vec<u16>> {
+    let out: Vec<Vec<u16>> = []
+    let line: Vec<u16> = []
+    let used: f64 = 0.0
+    let t = wide(s)
+    let i: u64 = 0
+    while i < t.len() {
+        let e = i
+        let long: f64 = 0.0
+        while e < t.len() && t[e] == 32 { long += width[32]; e += 1 }
+        while e < t.len() && t[e] != 32 { long += if t[e] < 256 { width[t[e].to_u64()] } else { width[87] }; e += 1 }
+        if used + long > w && !line.is_empty() {
+            out.push(line.clone())
+            line.clear()
+            used = 0.0
+            while i < e && t[i] == 32 { long -= width[32]; i += 1 }
+        }
+        for k in i..e { line.push(t[k]) }
+        used += long
+        i = e
+    }
+    if !line.is_empty() { out.push(line) }
+    out
+}

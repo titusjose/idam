@@ -1,0 +1,134 @@
+/// The sums of a scan. Folders that turn out small are folded into their parent as soon as they are
+/// finished, so memory follows what is worth showing and not the number of files.
+/// Names stay in UTF-16, exactly as Windows gives them: NTFS allows names that are not valid text.
+namespace core
+
+pub const NONE: u32 = 0xFFFF_FFFF
+/// `size`: bytes on disk of everything below. `own`: files directly inside, and the folder's own list.
+/// `small`: bytes in folders below that were folded away. `left`: folders not finished, itself included.
+pub struct Node { up: u32, name: Vec<u16>, size: u64 = 0, files: u64 = 0, own: u64 = 0, own_files: u64 = 0, small: u64 = 0, small_count: u64 = 0, left: u32 = 1, live: bool = true }
+pub struct Big { size: u64, path: Vec<u16> }
+/// `why`: Windows' error number.
+pub struct Skipped { path: Vec<u16>, why: u32 }
+/// The result of reading one folder. Names of its folders lie one after another in `text`.
+pub struct Found { text: Vec<u16> = [], ends: Vec<u32> = [], size: u64 = 0, files: u64 = 0, links: u64 = 0, again: u64 = 0, big: Vec<Big> = [], special: Vec<Big> = [], why: u32 = 0 }
+pub fn Found.reset(mut f: Found) { f.text.clear(); f.ends.clear(); f.size = 0; f.files = 0; f.links = 0; f.again = 0; f.big.clear(); f.special.clear(); f.why = 0 }
+
+/// `links`: links and junctions not followed. `again`: further names of files already counted.
+pub struct Tally {
+    nodes: Vec<Node>, free: Vec<u32> = [], todo: Vec<u32> = [], floor: u64, keep: u64
+    big: Vec<Big> = [], special: Vec<Big> = [], skipped: Vec<Skipped> = [], skipped_count: u64 = 0
+    files: u64 = 0, folders: u64 = 0, bytes: u64 = 0, links: u64 = 0, again: u64 = 0, peak: u64 = 1
+}
+/// `floor`: folders below this size are folded away. `keep`: how many of the biggest files to list.
+pub fn Tally.new(move root: Vec<u16>, floor: u64, keep: u64) -> Tally { Tally { nodes: [Node { up: NONE, name: root }], todo: [0], floor, keep } }
+
+const SLASH: u16 = 92
+/// The whole path of a folder, without a slash at the end except for a drive's root.
+pub fn path_of(nodes: Vec<Node>, id: u32, mut out: Vec<u16>) {
+    let chain: Vec<u32> = []
+    let at = id
+    while at != NONE { chain.push(at); at = nodes[at.to_u64()].up }
+    out.clear()
+    let k = chain.len()
+    while k > 0 {
+        k -= 1
+        if !out.is_empty() && out[out.len() - 1] != SLASH { out.push(SLASH) }
+        out.append_copy(nodes[chain[k].to_u64()].name)
+    }
+}
+/// The next folder to read. Newest first, so that few folders are open at any time.
+pub fn Tally.next(mut t: Tally, mut path: Vec<u16>) -> Option<u32> {
+    let id = t.todo.pop() catch { _ => return .None }
+    path_of(t.nodes, id, mut path)
+    .Some(id)
+}
+/// Size below which a file cannot be among the biggest any more.
+pub fn Tally.bar(t: Tally) -> u64 { if t.big.len() < t.keep || t.keep == 0 { if t.keep == 0 { std.u64.MAX } else { 1 } } else { t.big[t.big.len() - 1].size } }
+
+pub fn Tally.add(mut t: Tally, id: u32, path: Vec<u16>, mut f: Found) {
+    let i = id.to_u64()
+    t.folders += 1
+    if f.why != 0 {
+        t.skipped_count += 1
+        if t.skipped.len() < 2000 { t.skipped.push(Skipped { path: path.clone(), why: f.why }) }
+    }
+    t.files += f.files
+    t.bytes += f.size
+    t.links += f.links
+    t.again += f.again
+    t.nodes[i].own += f.size
+    t.nodes[i].own_files += f.files
+    t.nodes[i].size += f.size
+    t.nodes[i].files += f.files
+    for b in f.big {
+        if b.size < t.bar() { continue }
+        let at = t.big.len()
+        while at > 0 && t.big[at - 1].size < b.size { at -= 1 }
+        t.big.insert(at, b.clone()) catch { _ => () }
+        if t.big.len() > t.keep { t.big.truncate(t.keep) }
+    }
+    for b in f.special { t.special.push(b.clone()) }
+    let from: u64 = 0
+    for e in f.ends {
+        let node = Node { up: id, name: f.text[from..e.to_u64()].to_vec() }
+        from = e.to_u64()
+        let kid = t.free.pop() catch { _ => NONE }
+        if kid == NONE { kid = t.nodes.len().to_u32(); t.nodes.push(move node) } else { t.nodes[kid.to_u64()] = move node }
+        t.todo.push(kid)
+    }
+    t.nodes[i].left += f.ends.len().to_u32()
+    t.peak = std.num.max(t.peak, t.nodes.len())
+    // finished folders hand their sums up
+    let at = id
+    while at != NONE {
+        let k = at.to_u64()
+        t.nodes[k].left -= 1
+        if t.nodes[k].left > 0 { break }
+        let up = t.nodes[k].up
+        if up == NONE { break }
+        let u = up.to_u64()
+        let size = t.nodes[k].size
+        t.nodes[u].size += size
+        t.nodes[u].files += t.nodes[k].files
+        if size < t.floor {
+            t.nodes[u].small += size
+            t.nodes[u].small_count += 1
+            t.nodes[k].live = false
+            t.nodes[k].name = []
+            t.free.push(at)
+        }
+        at = up
+    }
+}
+pub fn Tally.done(t: Tally) -> bool { t.nodes[0].left == 0 }
+
+/// A finished scan: only live folders, each after its parent.
+pub struct Tree { nodes: Vec<Node>, big: Vec<Big>, special: Vec<Big>, skipped: Vec<Skipped>, skipped_count: u64, files: u64, folders: u64, links: u64, again: u64, peak: u64 }
+pub fn Tally.tree(move t: Tally) -> Tree {
+    let at: Vec<u32> = Vec.filled(t.nodes.len(), NONE)
+    let kids: Vec<Vec<u32>> = []
+    for _ in 0..t.nodes.len() { kids.push([]) }
+    for i in 1..t.nodes.len() { if t.nodes[i].live { kids[t.nodes[i].up.to_u64()].push(i.to_u32()) } }
+    let order: Vec<u32> = [0]
+    let k: u64 = 0
+    while k < order.len() { let o = order[k].to_u64(); at[o] = k.to_u32(); order.append_copy(kids[o]); k += 1 }
+    let nodes: Vec<Node> = Vec.with_capacity(order.len())
+    for o in order {
+        let n = t.nodes[o.to_u64()].clone()
+        if n.up != NONE { n.up = at[n.up.to_u64()] }
+        nodes.push(move n)
+    }
+    let Tally { big, special, skipped, skipped_count, files, folders, links, again, peak, .. } = move t
+    Tree { nodes, big, special, skipped, skipped_count, files, folders, links, again, peak }
+}
+/// Folders directly inside, biggest first.
+pub fn Tree.kids(t: Tree, id: u32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for i in 1..t.nodes.len() { if t.nodes[i].up == id { out.push(i.to_u32()) } }
+    out.sort_by { x, y => t.nodes[y.to_u64()].size.cmp(t.nodes[x.to_u64()].size) }
+    out
+}
+pub fn Tree.path(t: Tree, id: u32) -> Vec<u16> { let out: Vec<u16> = []; path_of(t.nodes, id, mut out); out }
+pub fn wide(s: str) -> Vec<u16> { std.utf16.utf8_to_utf16(s) }
+pub fn plain(s: [u16]) -> str { std.utf16.utf16_to_utf8_lossy(s) }

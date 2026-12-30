@@ -1,0 +1,25 @@
+/// scan FOLDER [FLOOR] [READERS]: prints what a scan finds, as JSON. FLOOR 0 lists every folder.
+namespace cli
+
+fn quoted(s: [u16]) -> str { "\"${std.text.replace(std.text.replace(core.plain(s), "\\", "\\\\"), "\"", "\\\"")}\"" }
+fn list(items: Vec<core.Big>) -> str { std.text.join(items.map { b => "[${b.size},${quoted(b.path)}]" }, ",") }
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let a = std.os.args()
+    if a.is_empty() { std.sys.Stdio.eprintln("Use: scan FOLDER [FLOOR] [READERS]"); std.sys.Process.exit(2) }
+    provide { walk.Disk, std.tasks.PoolTasks } {
+        let path = core.wide(a[0])
+        let (total, free) = walk.space(path)
+        let floor = if a.len() > 1 { (std.num.parse_f64(a[1]) ?? 0.0).to_u64() } else { walk.floor_for(total - free) }
+        let readers = if a.len() > 2 { (std.num.parse_f64(a[2]) ?? 4.0).to_u64() } else { 4 }
+        let (table, aside) = walk.overhead(path)
+        let from = std.sys.Clock.now()
+        let c = walk.control()
+        let .Some(t) = walk.scan(path, floor, 50, readers, c) else { return }
+        let ms = (std.sys.Clock.now() - from) / 1_000_000
+        let folders: Vec<str> = []
+        for i in 0..t.nodes.len() { if floor == 0 || t.nodes[i].up == 0 || i == 0 { let n = t.nodes[i]; folders.push("[${n.size},${n.files},${n.own},${n.small},${quoted(t.path(i.to_u32()))}]") } }
+        let skipped = std.text.join(t.skipped.map { s => "[${s.why},${quoted(s.path)}]" }, ",")
+        std.sys.Stdio.write_out("{\"ms\":$ms,\"bytes\":${t.nodes[0].size},\"files\":${t.files},\"folders\":${t.folders},\"links\":${t.links},\"again\":${t.again},\"skippedCount\":${t.skipped_count},\"kept\":${t.nodes.len()},\"peak\":${t.peak},\"driveTotal\":$total,\"driveFree\":$free,\"table\":$table,\"aside\":$aside,\n\"list\":[${std.text.join(folders, ",\n")}],\n\"big\":[${list(t.big)}],\n\"special\":[${list(t.special)}],\n\"skipped\":[$skipped]}\n") catch { _ => () }
+    }
+}
