@@ -1,0 +1,23 @@
+C:\ scan 15.1 s, used (Windows) 230.92 GB, found 201.65 file table 1.42 set aside 5.20 in unreadable folders 22.65 files 920366 folders 320024 unreadable 143
+C:\ scan 15.2 s, used (Windows) 230.92 GB, found 201.65 file table 1.42 set aside 5.20 in unreadable folders 22.65 files 920365 folders 320024 unreadable 143
+D:\ scan 3.6 s, used (Windows) 369.95 GB, found 365.64 file table 0.55 set aside 0.02 in unreadable folders 3.74 files 502035 folders 62366 unreadable 2
+D:\ scan 3.5 s, used (Windows) 369.95 GB, found 365.64 file table 0.55 set aside 0.02 in unreadable folders 3.74 files 502035 folders 62366 unreadable 2
+{"what":"disk-space.exe","arguments":"--dark","startMs":88,"starts":[81,336,81,419,88],"computerLoadPct":16,"processes":1,"privateWorkingSetMB":2.1,"privateBytesMB":8.4,"cpuMsPerSecond":0,"seconds":5,"exeKB":652}
+{"what":"disk-space.exe","arguments":"D --dark","startMs":87,"starts":[80,351,87,338,84],"computerLoadPct":11,"processes":1,"privateWorkingSetMB":5,"privateBytesMB":18.3,"cpuMsPerSecond":0,"seconds":5,"exeKB":652}
+exe bytes 667136
+before a scan
+memory: 11.8 MB working set, 8.3 MB private, 12.1 MB highest working set, 6 threads, 137 handles
+slowest answer 0 ms, slowest drawing 0 ms
+closed, exit code 0
+D
+scan done after about 3.7 s
+memory: 15.1 MB working set, 19.7 MB private, 16.7 MB highest working set, 14 threads, 145 handles
+slowest answer 0 ms, slowest drawing 0 ms
+closed, exit code 0
+C
+scan done after about 14.6 s
+memory: 20.3 MB working set, 22.4 MB private, 43.7 MB highest working set, 14 threads, 145 handles
+saved c-light 1235 x 892, scale 1.25
+saved c-light-step 1235 x 892, scale 1.25
+slowest answer 33.7 ms, slowest drawing 11 ms
+closed, exit code 0
