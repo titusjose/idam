@@ -6,7 +6,7 @@ README.md is for users, CHANGELOG.md lists versions. This file has what you need
 ## Limits to keep
 
 - Small and quick is the point of the app. Measure before and after (`tools/measure.js`, `memory` in `tools/shot.ps1`) and say so if something gets worse.
-  At 0.3.0: exe about 590 KB; 12 MB when opened; highest while scanning a Windows drive with 320,000 folders 34 MB; start about 0.1 s; no processor time when idle.
+  At 0.4.0: exe 599 KB; 12 MB when opened; highest while scanning a Windows drive with 320,000 folders 33 to 36 MB; start about 0.1 s; no processor time when idle.
 - No runtime, no libraries besides those of Windows. GDI was measured against Direct2D (README): stay with it unless you measure something better.
 - The app never runs as administrator. Only one step at a time may ask for it.
 
@@ -19,7 +19,9 @@ README.md is for users, CHANGELOG.md lists versions. This file has what you need
 | `tidy/` | The only code that removes anything: check, clear, the administrator part |
 | `win/` | The window: messages, one worker task, `draw` (GDI) |
 | `cli/` | `scan.exe`, for the tests: prints a scan as JSON; `--check` and `--clear` only work in a practice folder |
-| `tools/` | Setup, build, tests, pictures |
+| `tools/` | Setup, build, tests, pictures, pages |
+| `docs/` | Home page, user guide, FAQ; plain HTML, nothing from other sites, in TITUSLabs' colours and fonts. Header and footer are the same in all three: change all three |
+| `.github/` | What GitHub does: build and test, release, pages |
 | `spikes/d2d/` | The Direct2D drawing that was compared; not built |
 
 Events go into `core.App` (`moved`, `down`, `up`, `wheel`, `key`), which answers with an `Answer` (what the window must do) and a `Scene` (what to draw).
@@ -46,10 +48,25 @@ Run from the same shell, so that `$OUT`, `$DEV` and `$TEMP` reach them: `powersh
 | `test-folder.ps1` | after a change in `walk/` | links, hard links, locked, compressed and long paths; an independent count |
 | `test-window.ps1` | after a change in `win/` or `core/window.blood` | the real window: clears, stops midway, scales of 100 to 250 % |
 | `test-leak.ps1` | after a change in `walk/`, `win/` or `core/tally.blood` | memory over many rounds |
-| `test-about.ps1` | after a change of name, version or license | all places agree |
+| `test-about.ps1` | after a change of name, version, license or address | all places agree |
 | `test-open.ps1` | after a change in `launch` | opens Explorer and Settings, and closes them |
 
 `tools/shot.ps1` drives the real window and saves pictures; its head lists the steps. Look at the pictures, light and dark.
+
+Options for tests: `--practice FOLDER`, `--no-open` (opens nothing outside the app), `--dpi N` (draws as on a screen of that scale).
+`click:X,Y` in `shot.ps1` counts from below the title bar, while the pictures include it (30 points).
+
+GitHub runs all but `test-leak` (its figures need a person) and `test-open` (opens Explorer and Settings); `test-window` only warns there.
+GitHub's machine runs everything as administrator, so what depends on *not* being one is only tested on a normal computer.
+
+## Pages, logo, addresses
+
+- `tools/icon.js` draws `win/app.ico` and the logo in `docs/img` from the rows in `core/about.blood`. Look at the small sizes after a change.
+- `tools/pictures.ps1` takes all pictures in `docs/img`, of a made-up drive, and keeps the old one if a new one looks wrong.
+- `tools/site.js` makes the published copy, fills in version and size, and checks the links.
+- `tools/address.js` sets the repository's and the home page's address everywhere. `example.com` is a placeholder.
+- Texts say "nano" and "no bloat", with measured figures. No claim against other apps ("smallest"), and nothing that was not checked in the code.
+- Pages and releases are published by GitHub only: from `main`, and from a tag.
 
 ## Rules for clearing
 
@@ -84,6 +101,6 @@ They protect people's files. Do not loosen them, and add a trap to `make-practic
 
 1. Change the version in `core/about.blood` and `win/package.blood`; add it to CHANGELOG.md. The name is in the same two files (`NAME`; `product` and `description`).
 2. `blood check`, `blood test`, `bash tools/build.sh`, then all tests above. Fix what fails.
-3. Measure size, memory and start; update the README. Take new pictures with `tools/pictures.ps1`, **only of a practice folder**: pictures of a real drive show people's folder names.
+3. Measure size, memory and start; update the README. `node tools/site.js EXE --here` puts version and size into the pages. Take new pictures with `tools/pictures.ps1`, **only of a practice folder**: pictures of a real drive show people's folder names.
 4. Look for private things in what you add: names in paths, folder names, addresses, keys.
-5. Commit, tag `vX.Y.Z`. Push or publish only when the owner says so.
+5. Commit, tag `vX.Y.Z`. Push or publish only when the owner says so: a pushed tag makes a public release.

@@ -1,19 +1,28 @@
 # Idam
 
-Shows what uses the space on a drive, and clears what is safe to clear. A small app for Windows 11: one exe of about
-590 KB, nothing to install. *Idam* is Malayalam for "space".
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/idam-dark.svg"><img src="docs/img/idam-light.svg" width="260" alt="The Idam logo"></picture>
 
-![The folders of a drive, biggest first](results/light-folders.png)
+**The nano disk utility for Windows 11.** One tiny exe, no bloat. It shows what uses the space on a drive, and clears
+what is safe to clear. About 600 KB, nothing to install.
+
+[Home page](https://example.com/idam) | [User guide](docs/guide.html) | [FAQ](docs/faq.html) | [Download](https://example.com/idam-source/releases/latest)
+
+> I clear disk space on my Windows laptop regularly, and I wanted to try the Blood language on a real app. So I built
+> Idam: a nano utility that does this one job, with no bloat.
+
+*Idam* (ഇടം) is Malayalam for space. The [FAQ](docs/faq.html) tells more about the name and the logo.
+
+![The folders of a drive, biggest first](docs/img/light-folders.png)
 
 - **Folders**: biggest first. Click to go in, Backspace to go back. The icon on a row opens it in Explorer.
 - **Biggest files**
 - **Clear space**: steps sorted by size, with what it is, whether it is safe, and a button or, where there is none, why and how to do it yourself. "Up to" means that only part may come free.
 - **Not counted**: how the total is made up, and what could not be read.
 
-![What can be cleared](results/dark-clear.png)
+![What can be cleared](docs/img/dark-clear.png)
 
 Looking changes nothing. The app runs without administrator rights; Windows asks only for a step that needs them.
-It sends nothing anywhere.
+It has no network code; the Home page button in About opens your browser.
 
     idam.exe [DRIVE] [--light|--dark]      for example: idam.exe D
 
@@ -24,7 +33,7 @@ Esc stops a scan, Tab changes the view, arrows and Enter work in the lists, Ctrl
 A button first checks: what is there now, its real size, and which program uses it. It then lists what goes and what
 stays and why, asks, does it, and shows the space that came free, measured on the drive.
 
-![The question before anything goes](results/light-confirm.png)
+![The question before anything goes](docs/img/light-confirm.png)
 
 | Button | Goes | Stays |
 |---|---|---|
@@ -87,7 +96,7 @@ All tests work in made-up folders inside the temporary folder and remove them ag
 - `test-clear`: presses every button in made-up drives full of traps and compares every file before and after.
 - `test-folder`: links, hard links, a locked folder and odd files; an independent count must agree.
 - `test-window`: clears and stops midway in the real window, at several display scales.
-- `test-about`: name, version, maker and license agree everywhere.
+- `test-about`: name, version, maker, license and addresses agree everywhere.
 - `test-leak`: repeats scans, or all views, in one run and shows whether memory grows.
 - `test-open`: presses the buttons that open Explorer and Settings, and closes what it opened.
 
@@ -102,6 +111,7 @@ The tests never touch the real Windows, so these need a person:
 - [ ] The same, saying **Yes**: the lines with a shield go as well.
 - [ ] Hibernation file: Switch off, then Switch back on. `powercfg /a` shows the change.
 - [ ] Recycle Bin: delete a file you do not need, press Empty. Only the bin of that drive is emptied.
+- [ ] About, Home page: opens the home page in your browser.
 - [ ] Move the window to a screen with another scale: text and lines stay sharp.
 
 ## Measured
@@ -112,12 +122,13 @@ Two NVMe drives, 8 threads, files already in Windows' cache:
 |---|---|---|
 | Files | 920,000 | 500,000 |
 | Scan | 15 s | 3.5 s |
-| Memory after the scan (highest) | 22 MB (34 MB) | 15 MB (17 MB) |
+| Memory after the scan (highest) | 24 MB (33 to 36 MB) | 15 MB (17 MB) |
 
 Opened, it uses 12 MB, of which 2 MB is its own. It starts in about 0.1 s and uses no processor time when idle.
 
 The highest point comes from folders that are known but not read yet: up to 40,000 at once, because Windows' own
-WinSxS holds 24,000 folders side by side. More in `results/`.
+WinSxS holds 24,000 folders side by side. Scanning that drive again and again in one run took up to 53 MB, because the
+old result stays until the new one is there. More in `results/`.
 
 The window is drawn with GDI. The first version, after scanning the data drive, memory of its own only (`results/drawing.txt`):
 
@@ -130,6 +141,18 @@ The window is drawn with GDI. The first version, after scanning the data drive, 
 
 The last one was measured with a window whose picture could not be captured, so take it as a rough figure.
 
+## Pages and releases
+
+`docs/` holds the home page, the user guide and the FAQ. GitHub Actions (`.github/workflows/`) do three things:
+
+- every push: build the app and run the tests on made-up folders;
+- a tag such as `v0.4.0`: also make a release with the exe, its SHA-256 and the changelog entry;
+- a push to `main`: take new pictures of the app and publish the pages.
+
+For a new repository, once: `node tools/address.js OWNER/REPO`, build, commit, and choose **GitHub Actions** as the source
+under Settings, Pages. Until the addresses are set, the release and the pages stop with an error.
+
 ## License
 
-Copyright (c) 2026 TITUSLabs. MIT License: see [LICENSE](LICENSE).
+Copyright (c) 2026 TITUSLabs. MIT License: see [LICENSE](LICENSE). The fonts of the pages, Funnel Display and Funnel Sans,
+are under the SIL Open Font License: see `docs/fonts/`.

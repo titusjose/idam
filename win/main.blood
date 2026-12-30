@@ -115,9 +115,10 @@ fn paint(hwnd: u64) needs { User, Draw } {
     }
     let _ = User.end(hwnd, p)
 }
-/// Opens a folder in Explorer, or a page of Settings. Nothing is ever run from what a scan found:
+/// Opens a folder in Explorer, a page of Settings, or the home page in the browser. Nothing is ever run from what a scan found:
 /// Explorer is given the path to show.
 fn launch(hwnd: u64, what: Vec<u16>, select: bool) needs { User } {
+    if what == core.wide(core.HOME) { let _ = User.launch(hwnd, text("open"), walk.ended(what), [0u16], 0, 1); return }
     if core.holds(what, "ms-settings:") { let _ = User.launch(hwnd, text("open"), walk.ended(what), [0u16], 0, 1); return }
     let dir: Vec<u16> = Vec.filled(300, 0u16)
     let n = User.windows(mut dir, 260).to_u64()

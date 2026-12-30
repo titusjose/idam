@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idam: the nano disk utility for Windows 11</title>
+<meta name="description" content="Idam shows what fills a drive and clears what is safe to clear. One tiny exe, no installer, no bloat.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="index.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="index.html" aria-current="page">Home</a> <a href="guide.html">User guide</a> <a href="faq.html">FAQ</a> <a href="https://example.com/idam-source">Source</a></nav>
+</div></header>
+<main>
+<div class="hero"><div class="in">
+  <div>
+    <img class="big" src="img/idam-dark.svg" width="577" height="177" alt="Idam">
+    <h1>The nano disk utility for Windows 11.</h1>
+    <p class="lead">One tiny exe. No bloat. It shows what fills a drive, and clears what is safe to clear.</p>
+    <a class="get" href="https://example.com/idam-source/releases/latest/download/idam.exe">Download idam.exe</a>
+    <p class="small">Version <span data-fill="version">0.4.0</span>, <span data-fill="size">599 KB</span>, 64-bit. Free, <a href="https://example.com/idam-source/blob/main/LICENSE">MIT License</a>.<br>Windows may warn at the first start: <a href="guide.html#get">what to do</a>.</p>
+  </div>
+  <picture><source srcset="img/dark-clear.png" media="(prefers-color-scheme: dark)"><img src="img/light-clear.png" width="1235" height="892" alt="Idam listing what can be cleared on a drive, each with its size, a Safe or Check first label, and a Clear button"></picture>
+</div></div>
+
+<section><div class="in">
+  <h2>How little it takes</h2>
+  <dl class="figures">
+    <div><dt>the whole app, in one file</dt><dd data-fill="size">599 KB</dd></div>
+    <div><dt>from the click to a drawn window</dt><dd>0.1 s</dd></div>
+    <div><dt>of memory when opened</dt><dd>12 MB</dd></div>
+    <div><dt>of memory at its highest, in the first scan of a Windows drive with 920,000 files</dt><dd>36 MB</dd></div>
+  </dl>
+  <p class="note">Start and memory were measured on one laptop with NVMe drives. That Windows drive took 15 seconds to scan, a data drive with 500,000 files 3.5 seconds. Scanning again and again without closing the app took up to about 53 MB.</p>
+</div></section>
+
+<section class="pale"><div class="in two mid">
+  <div>
+    <h2>See where the space went</h2>
+    <p>Folders come biggest first: click to go in, Backspace to go back. A second list has the biggest files of the whole drive, and a third explains the space that no file seems to use.</p>
+    <p>Looking changes nothing.</p>
+  </div>
+  <picture><source srcset="img/dark-folders.png" media="(prefers-color-scheme: dark)"><img src="img/light-folders.png" width="1235" height="892" alt="The folders of a drive, biggest first, with a bar and a size for each" loading="lazy"></picture>
+</div></section>
+
+<section><div class="in two mid">
+  <picture><source srcset="img/dark-confirm.png" media="(prefers-color-scheme: dark)"><img src="img/light-confirm.png" width="1235" height="892" alt="The question before anything is deleted: what goes, what stays and why, with full paths and sizes" loading="lazy"></picture>
+  <div>
+    <h2>Clear it, knowing what goes</h2>
+    <p>Old temporary files, browser and app caches, downloads that developer tools fetch again, crash dumps, the Recycle Bin, the hibernation file. A button first checks, then lists what goes and what stays, and asks. Afterwards it shows the space that really came free.</p>
+    <p>For everything else, such as Downloads or Docker's disks, it says how to do it yourself and why there is no button.</p>
+    <p><a href="guide.html#clear">What each button removes</a></p>
+  </div>
+</div></section>
+
+<section class="pale"><div class="in">
+  <h2>What you do not get</h2>
+  <ul class="points two">
+    <li>No installer: start the exe, and delete it when you no longer want it.</li>
+    <li>No background service, and nothing that starts with Windows.</li>
+    <li>No network use. Only the Home page button opens your browser.</li>
+    <li>No ads, no account, no paid version.</li>
+    <li>No settings files and no registry entries.</li>
+    <li>No administrator rights, except for a step that needs them, and then Windows asks you.</li>
+  </ul>
+</div></section>
+
+<section><div class="in">
+  <h2>Why it exists</h2>
+  <blockquote>I clear disk space on my Windows laptop regularly, and I wanted to try the Blood language on a real app. So I built Idam: a nano utility that does this one job, with no bloat.</blockquote>
+  <p><i lang="ml">ഇടം</i>, <i>idam</i>, is Malayalam for space. <a href="faq.html#name">More about the name and the logo</a></p>
+</div></section>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://example.com/idam-source/blob/main/LICENSE">MIT License</a>. Idam <span data-fill="version">0.4.0</span>.</p>
+</div></footer>
+</body>
+</html>

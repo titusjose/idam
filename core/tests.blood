@@ -197,8 +197,11 @@ test "About opens at any time, and shows who made the app and the license" {
         let seen = ""
         for w in a.draw().words { seen = "$seen${plain(w.text)}\n" }
         assert std.text.contains(seen, NAME) && std.text.contains(seen, VERSION) && std.text.contains(seen, MAKER)
+        let web = click(mut a, .Home)
+        assert a.asking && web.work is .None && !web.start
+        if web.open is .Some(o) { assert plain(o) == HOME } else { assert false }
         let _ = click(mut a, .Again)
-        assert a.dialog.stage == .License
+        assert a.dialog.stage == .License && a.choose(.Home).open is .None
         let _ = a.draw()
         let _ = click(mut a, .Again)
         assert a.dialog.stage == .About && a.key(.Enter).work is .None && !a.asking

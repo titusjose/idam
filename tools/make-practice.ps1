@@ -1,8 +1,8 @@
 # Makes a made-up drive for tests: a folder that looks like one, with a file named .practice in it.
 # Everything in it is new and worthless. Prints its path.
-param([string]$Under = (& "$PSScriptRoot\where.ps1" tmp))
+param([string]$Under = (& "$PSScriptRoot\where.ps1" tmp), [string]$Name = ('practice-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
 $ErrorActionPreference = 'Stop'
-$base = Join-Path $Under ('practice-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $r = "$base\drive"; $out = "$base\outside"
+$base = Join-Path $Under $Name; if (Test-Path $base) { throw "$base is there already" }; $r = "$base\drive"; $out = "$base\outside"
 $old = (Get-Date).AddDays(-30); $script:n = 0
 function Add-Dir($p) { [void][IO.Directory]::CreateDirectory("$r\$p") }
 function Put($p, $kb = 1200, [switch]$Old) {

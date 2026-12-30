@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User guide - Idam</title>
+<meta name="description" content="How to get and start Idam, read a scan, and clear space safely.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="index.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="index.html">Home</a> <a href="guide.html" aria-current="page">User guide</a> <a href="faq.html">FAQ</a> <a href="https://example.com/idam-source">Source</a></nav>
+</div></header>
+<main>
+<div class="head"><div class="in"><h1>User guide</h1><p>From the download to a drive with more room. The pictures show a made-up drive.</p></div></div>
+<div class="in body"><div class="text">
+
+<ul class="list">
+  <li><a href="#get">Get and start it</a></li>
+  <li><a href="#scan">Scan a drive</a></li>
+  <li><a href="#read">Read the result</a></li>
+  <li><a href="#clear">Clear space</a></li>
+  <li><a href="#admin">When Windows asks for permission</a></li>
+  <li><a href="#none">Steps without a button</a></li>
+  <li><a href="#keys">Keys and options</a></li>
+  <li><a href="#limits">What it does not do</a></li>
+</ul>
+
+<section id="get"><h2>Get and start it</h2>
+<p>You need Windows 11, 64-bit. <a href="https://example.com/idam-source/releases/latest">Download <code>idam.exe</code></a>, put it anywhere, and open it. There is nothing to install.</p>
+<p>The exe is not signed, so Windows may show "Windows protected your PC" the first time. To be sure you have the right file, compare its SHA-256 with the one on the release page. In PowerShell, in the folder with the file:</p>
+<p><code>Get-FileHash idam.exe</code></p>
+<p>If they are the same, choose <b>More info</b>, then <b>Run anyway</b>. To remove Idam, delete the file.</p>
+</section>
+
+<section id="scan"><h2>Scan a drive</h2>
+<p>Pick a drive at the top and choose <b>Scan</b>. A scan only reads. Esc stops it. A big Windows drive took 15 seconds on our laptop; the first scan after Windows starts can take longer.</p>
+</section>
+
+<section id="read"><h2>Read the result</h2>
+<h3>Folders</h3>
+<p>Biggest first. Click a folder to go in, press Backspace to go back. The icon on a row opens the folder in Explorer.</p>
+<picture><source srcset="img/dark-folders.png" media="(prefers-color-scheme: dark)"><img src="img/light-folders.png" width="1235" height="892" alt="The Folders view" loading="lazy"></picture>
+<h3>Biggest files</h3>
+<p>The largest single files of the whole drive, wherever they are.</p>
+<picture><source srcset="img/dark-files.png" media="(prefers-color-scheme: dark)"><img src="img/light-files.png" width="1235" height="892" alt="The Biggest files view" loading="lazy"></picture>
+<h3>Clear space</h3>
+<p>What could be cleared, by size. <b>Safe</b> means that programs make or download it again. <b>Check first</b> means that only you can judge it. <b>Careful</b> means that Windows itself uses it. "Up to" means that only part of it may come free. Click a line for the details.</p>
+<picture><source srcset="img/dark-step.png" media="(prefers-color-scheme: dark)"><img src="img/light-step.png" width="1235" height="892" alt="A step opened, with what it is, whether it is safe, and where it is" loading="lazy"></picture>
+<h3>Not counted</h3>
+<p>How the total is made up: the files found, Windows' own reserves, and folders that only an administrator may read. Links are not followed, and a file with several names counts once.</p>
+<picture><source srcset="img/dark-missing.png" media="(prefers-color-scheme: dark)"><img src="img/light-missing.png" width="1235" height="892" alt="The Not counted view" loading="lazy"></picture>
+</section>
+
+<section id="clear"><h2>Clear space</h2>
+<ol>
+  <li><b>Clear...</b> checks what is there now. Nothing is changed yet.</li>
+  <li>A list shows what goes, and what stays and why, with full paths. If a program has to be closed first, close it and choose <b>Check again</b>.</li>
+  <li><b>Delete</b> clears it. You can stop midway; what went until then stays gone.</li>
+  <li>The result shows the free space before and after, as measured on the drive.</li>
+</ol>
+<picture><source srcset="img/dark-confirm.png" media="(prefers-color-scheme: dark)"><img src="img/light-confirm.png" width="1235" height="892" alt="The question before anything goes" loading="lazy"></picture>
+<picture><source srcset="img/dark-done.png" media="(prefers-color-scheme: dark)"><img src="img/light-done.png" width="1235" height="892" alt="The result, with the space that came free" loading="lazy"></picture>
+<p><b>Cleared files are gone for good.</b> They do not go to the Recycle Bin. For caches and downloads this matters little, because programs make or fetch them again. Only hibernation can be switched back on from the same window.</p>
+<h3>What each button removes</h3>
+<div class="tab"><table class="goes"><thead><tr><th>Button</th><th>Goes</th><th>Stays</th></tr></thead><tbody>
+<tr><th>Temporary files</th><td data-t="Goes">What no program touched for 7 days</td><td data-t="Stays">Newer things, and files held open</td></tr>
+<tr><th>Browser, app and graphics caches</th><td data-t="Goes">The caches</td><td data-t="Stays">Passwords, bookmarks, history and sign-ins; everything while the program is open</td></tr>
+<tr><th>npm, pip, uv, Conda archives, Yarn, NuGet, Gradle, Rust, Go, Arduino, PlatformIO and ESP-IDF</th><td data-t="Goes">Downloads that the tool fetches again when needed</td><td data-t="Stays">Anything else in those folders</td></tr>
+<tr><th>Test browsers</th><td data-t="Goes">Whole browsers that Playwright or Puppeteer downloaded</td><td data-t="Stays">Your own browsers, saved profiles, and one that is running</td></tr>
+<tr><th>Crash dumps</th><td data-t="Goes">Dumps and error reports</td><td data-t="Stays">Other files beside them</td></tr>
+<tr><th>Recycle Bin</th><td data-t="Goes">All of this drive's bin, after a list with the original names</td><td data-t="Stays">The bins of other drives</td></tr>
+<tr><th>Hibernation file</th><td data-t="Goes">The file, because hibernation is switched off by Windows' own tool</td><td data-t="Stays">Everything else. The same window can switch it on again</td></tr>
+</tbody></table></div>
+<p>Your Documents, Desktop, Downloads, pictures and similar folders are never touched by a button, nor is anything inside a project with a <code>.git</code> folder, whatever it is called.</p>
+</section>
+
+<section id="admin"><h2>When Windows asks for permission</h2>
+<p>Idam runs without administrator rights. Lines with a shield are in folders of Windows, so Windows asks before that part is cleared. Say no, and only those lines stay.</p>
+<p>This concerns Windows' own temporary files, dumps and error reports, NVIDIA's downloads, and hibernation.</p>
+</section>
+
+<section id="none"><h2>Steps without a button</h2>
+<p>Some things only you can judge, or Windows does them better itself. There, Idam says why, how to do it, and opens the right folder or Windows page:</p>
+<ul>
+  <li><b>Downloads</b> and <b>AI models</b>: only you know what you still need.</li>
+  <li><b>Docker, WSL and other virtual disks</b>: they hold whole systems.</li>
+  <li><b>Windows Update leftovers and the previous Windows</b>: Windows' own clean-up does this safely.</li>
+  <li><b>Restore points and the page file</b>: your way back when Windows breaks, and memory that Windows needs.</li>
+  <li><b>pnpm and Maven</b>: projects share the files, or they may exist nowhere else.</li>
+</ul>
+</section>
+
+<section id="keys"><h2>Keys and options</h2>
+<div class="tab"><table><tbody>
+<tr><th><kbd>F5</kbd></th><td>Scan, or scan again</td></tr>
+<tr><th><kbd>Esc</kbd></th><td>Stop a scan, close a box</td></tr>
+<tr><th><kbd>Tab</kbd></th><td>Next view</td></tr>
+<tr><th>Arrows, <kbd>Enter</kbd></th><td>Move in a list, open a line</td></tr>
+<tr><th><kbd>Backspace</kbd></th><td>Up one folder</td></tr>
+<tr><th><kbd>Ctrl</kbd> + <kbd>Enter</kbd></th><td>Press the button of the marked step. It checks and asks first, like the mouse</td></tr>
+<tr><th><kbd>F1</kbd></th><td>About: version, license and home page. The (i) at the top right does the same</td></tr>
+</tbody></table></div>
+<p>Light or dark follows Windows. To choose yourself, or to start with a drive: <code>idam.exe D --dark</code></p>
+</section>
+
+<section id="limits"><h2>What it does not do</h2>
+<ul>
+  <li>It does not find duplicates, uninstall programs, clean the registry, or make Windows faster.</li>
+  <li>It does not work by itself or on a schedule. Nothing goes without your yes.</li>
+  <li>It knows places by their folder names, so an ordinary folder with a well-known name can be taken for a cache. Read the paths in the list before you agree.</li>
+  <li>Screen readers cannot read the window's contents yet.</li>
+  <li>Windows 10 has not been tried.</li>
+</ul>
+</section>
+
+</div></div>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://example.com/idam-source/blob/main/LICENSE">MIT License</a>. Idam <span data-fill="version">0.4.0</span>.</p>
+</div></footer>
+</body>
+</html>

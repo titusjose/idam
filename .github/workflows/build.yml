@@ -1,0 +1,69 @@
+# On every push and pull request: builds the app and runs the tests on made-up folders.
+# On a tag such as v0.4.0: also makes a release with the exe, its SHA-256 and the part of the changelog.
+name: Build
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Check and unit tests
+        run: . tools/env.sh && blood check --all-errors && blood test
+      - name: Build
+        run: bash tools/build.sh
+      - name: Name, version, license and addresses agree
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-about.ps1
+      - name: Links, hard links, locked and odd files
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-folder.ps1
+      - name: Clearing, in made-up drives full of traps
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-clear.ps1
+      - name: The real window
+        # needs a desktop. Until it has been seen to work on GitHub, a failure here only warns
+        continue-on-error: true
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-window.ps1 -Files 5000
+      - name: Pages
+        run: node tools/site.js build/app/idam.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: idam
+          path: build/app/idam.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: idam
+          path: out
+      - name: The tag is the version, and the addresses are real
+        run: |
+          grep -q "VERSION: str = \"${GITHUB_REF_NAME#v}\"" core/about.blood || { echo "::error::$GITHUB_REF_NAME is not the version in core/about.blood"; exit 1; }
+          node tools/address.js || { echo "::error::the home page is still a placeholder"; exit 1; }
+      - name: Notes
+        run: |
+          node tools/notes.js "${GITHUB_REF_NAME#v}" > notes.md
+          (cd out && sha256sum idam.exe | tee idam.exe.sha256)
+          printf '\nSHA-256 of idam.exe: `%s`\n\nThe exe is not signed, so Windows may warn at the first start.\n' "$(cut -d' ' -f1 out/idam.exe.sha256)" >> notes.md
+          cat notes.md
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/idam.exe out/idam.exe.sha256 --verify-tag --title "Idam ${GITHUB_REF_NAME#v}" --notes-file notes.md

@@ -3,9 +3,24 @@
 namespace core
 
 pub const NAME: str = "Idam"
-pub const VERSION: str = "0.3.0"
+pub const VERSION: str = "0.4.0"
 pub const MAKER: str = "TITUSLabs"
 pub const COPYRIGHT: str = "Copyright (c) 2026 TITUSLabs"
+/// The home page; About opens it, and nothing else on the web. tools/address.js changes it here, in the README and in docs/.
+pub const HOME: str = "https://example.com/idam"
+/// The logo in blocks: M in Malayalam blue, E the letters i d a m, F the free end of the bar.
+/// tools/icon.js draws the pictures from the same rows.
+pub fn logo() -> Vec<str> {
+    [".MM.E.MM......E..............",
+     "M..M.M..M.....E..............",
+     "MMM.E...M..EEEE..EEEE.EEEEEE.",
+     "M.M.E...M.E...E.E...E.E..E..E",
+     "MMM.E...M.E...E.E...E.E..E..E",
+     "....E..M..E...E.E...E.E..E..E",
+     ".MMMEMM....EEEE..EEEE.E..E..E",
+     "M............................",
+     ".MMMMMMMMMMMMMMMMMMMFFFFFFFFF"]
+}
 /// The MIT License, as in LICENSE. It has to go with every copy, and the exe is all that people get.
 pub fn license() -> Vec<str> {
     ["Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",

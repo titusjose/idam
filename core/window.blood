@@ -7,7 +7,7 @@ pub struct Disk { letter: str, name: str, total: u64, free: u64, table: u64 = 0,
 /// `used`: as it was when the scan ended.
 pub struct Report { tree: Tree, steps: Vec<Step>, rest: u64, used: u64 }
 @derive(Copy, Eq) pub enum Tab { Folders, Files, Clear, Missing }
-@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Do { n: u64 }, Bar, Yes, No, Again, Back, About }
+@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Do { n: u64 }, Bar, Yes, No, Again, Back, About, Home }
 pub struct Spot { at: Box, act: Act }
 /// Work for the task behind the window: look at what a step would do, do it, or take it back.
 pub enum Work { Check { job: Job }, Clear { job: Job, plan: Plan }, Wake { root: Vec<u16> } }
@@ -469,6 +469,7 @@ fn App.choose(mut a: App, act: Act) -> Answer {
             a.dialog.stage = .Working
             return Answer { redraw: true, work: .Some(.Wake(job.root.clone())) }
         }
+        .Home => return if stage == .About { Answer { redraw: true, open: .Some(wide(HOME)) } } else { Answer {} }
         _ => {
             if stage == .Checking { a.dialog.leave = true; return Answer { redraw: true, stop: true } }
             if stage == .Working { return Answer { redraw: true, stop: true } }
@@ -549,10 +550,10 @@ fn App.box(mut a: App, mut p: Pen) {
             buttons.push((.No, "Close", true, 0))
         }
         .About => {
-            says.push(("Version $VERSION, from $MAKER", t.text))
             says.push(("Shows what uses a drive, and clears what is safe to clear. Idam is Malayalam for space.", t.second))
             says.push(("$COPYRIGHT. Free to use, change and pass on under the MIT License, without any warranty.", t.second))
-            buttons.push((.Again, "Show the license", false, 0))
+            buttons.push((.Home, "Home page", false, 0xE8A7))
+            buttons.push((.Again, "License", false, 0))
             buttons.push((.No, "Close", true, 0))
         }
         .License => {
@@ -565,7 +566,8 @@ fn App.box(mut a: App, mut p: Pen) {
     }
     // the sizes
     let lines: Vec<(Vec<Vec<u16>>, u32)> = []
-    let high: f64 = 24.0 + 28.0 + 12.0
+    let head = if d.stage == .About { 54.0 } else { 28.0 }
+    let high: f64 = 24.0 + head + 12.0
     for s in says { let l = wrap(s.0, a.width, w - 48.0); high += l.len().to_f64() * 20.0 + 6.0; lines.push((l, s.1)) }
     let moving = d.stage == .Checking || d.stage == .Working
     if moving { high += 20.0 }
@@ -599,8 +601,25 @@ fn App.box(mut a: App, mut p: Pen) {
     let x = x0 + 24.0
     let right = box.x1 - 24.0
     let y = y0 + 24.0
-    p.say(a, Box { x0: x, y0: y, x1: right, y1: y + 28.0 }, .Title, .Left, t.text, wide(title))
-    y += 40.0
+    if d.stage == .About {         // the logo, with the plain name beside it
+        let one = a.px(6.0)
+        let from = a.px(x)
+        let down = a.px(y)
+        let dark = t.on_accent == 0xFF000000
+        let rows = logo()
+        for r in 0..rows.len() {
+            for c in 0..rows[r].len() {
+                let ink: u32 = match rows[r].byte(c) { 77 => if dark { 0xFF8FC3FF } else { 0xFF1F6BFF }, 69 => if dark { 0xFFFFFFFF } else { 0xFF10204A }, 70 => if dark { 0xFF7FE3FF } else { 0xFF35C8F5 }, _ => 0 }
+                if ink == 0 { continue }
+                let l = from + c.to_f64() * one
+                let u = down + r.to_f64() * one
+                p.s.shapes.push(Shape { at: Box { x0: l, y0: u, x1: l + one - 1.0, y1: u + one - 1.0 }, r: one * 0.13, line: 0.0, ink, top: p.top, end: p.end })
+            }
+        }
+        p.say(a, Box { x0: x + 198.0, y0: y, x1: right, y1: y + 28.0 }, .Title, .Left, t.text, wide(title))
+        p.say(a, Box { x0: x + 198.0, y0: y + 30.0, x1: right + 20.0, y1: y + 50.0 }, .Body, .Left, t.text, wide("Version $VERSION, from $MAKER"))
+    } else { p.say(a, Box { x0: x, y0: y, x1: right, y1: y + 28.0 }, .Title, .Left, t.text, wide(title)) }
+    y += head + 12.0
     for l in lines { for s in l.0 { p.say(a, Box { x0: x, y0: y, x1: right + 20.0, y1: y + 20.0 }, .Body, .Left, l.1, s.clone()); y += 20.0 }; y += 6.0 }
     if moving {
         let b = Box { x0: x, y0: y + 6.0, x1: right, y1: y + 10.0 }
@@ -776,7 +795,7 @@ fn App.does(mut a: App, act: Act) -> Answer {
         .Reveal { n } => return a.reveal(n)
         .Go { n } => if a.reports[a.cur] is .Some(r) { if n < r.steps.len() { return Answer { redraw: true, open: .Some(r.steps[n].open.clone()) } } }
         .Do { n } => return a.begin(n)
-        .Yes | .No | .Again | .Back => return a.choose(act)
+        .Yes | .No | .Again | .Back | .Home => return a.choose(act)
         .About => return a.about()
         .Bar => ()
     }

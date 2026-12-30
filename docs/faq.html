@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ - Idam</title>
+<meta name="description" content="Questions about Idam: its name and logo, safety, results, and the app itself.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="index.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="index.html">Home</a> <a href="guide.html">User guide</a> <a href="faq.html" aria-current="page">FAQ</a> <a href="https://example.com/idam-source">Source</a></nav>
+</div></header>
+<main>
+<div class="head"><div class="in"><h1>Questions and answers</h1><p>About the name, safety, what the numbers mean, and the app.</p></div></div>
+<div class="in body"><div class="text">
+<section><h2>The name and the logo</h2>
+<h3 id="name">What does Idam mean?</h3>
+<p>It is the Malayalam word <span lang="ml">ഇടം</span>, <i>idam</i>: space, or place. It fits an app that finds and frees space on a disk.</p>
+<h3 id="logo">What does the logo show?</h3>
+<picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img class="bare" src="img/idam-light.svg" width="577" height="177" alt="The Idam logo"></picture><p>One word in two scripts. The first letter is the Malayalam <span lang="ml">ഇ</span>, which sounds like the i in Idam. Its middle stroke is drawn as an English i, in the colour of the letters d, a and m, so the dark letters read "idam".</p><p>The tail of <span lang="ml">ഇ</span> runs under the word as a storage bar, and its light blue end is the free part. The square blocks stand for blocks on a disk. The app's icon is <span lang="ml">ഇ</span> alone.</p>
+<h3 id="why">Why was Idam made?</h3>
+<p>For two reasons: to try the Blood language on a real app, and because clearing disk space is a regular job on its maker's Windows laptop.</p>
+</section>
+<section><h2>Safety</h2>
+<h3 id="safe">Is it safe to press Clear?</h3>
+<p>It is made to be careful: it checks first, shows the full path of everything that goes, asks, and deletes only what was there at the check. It never follows links, and never touches Documents, Desktop, Downloads or pictures.</p><p>It does delete files, though, and comes without any warranty. Read the list before you agree, and keep a backup of what matters, as always.</p>
+<h3 id="undo">Can I get cleared files back?</h3>
+<p>No. They do not go to the Recycle Bin, because that would free no space. Programs make caches again or download them again. Hibernation is the exception: the same window can switch it back on.</p>
+<h3 id="admin">Why does Windows sometimes ask for permission?</h3>
+<p>Some files belong to Windows itself, such as its own temporary files and crash dumps. Only that part runs as administrator, and only if you say yes.</p>
+<h3 id="warn">Why does Windows warn me when I first start it?</h3>
+<p>The exe is not signed, and Windows warns about unsigned files that it does not know yet. <a href="guide.html#get">The guide</a> shows how to compare the file with the published checksum before you run it.</p>
+<h3 id="net">Does it send anything anywhere?</h3>
+<p>No. It has no network code. The Home page button in About opens this site in your browser, and only when you press it.</p>
+</section>
+<section><h2>Results</h2>
+<h3 id="less">Why did less space come free than it said?</h3>
+<p>"Up to" is the most a step can free. Files that a program holds open stay, new things stay, and a file with a second name elsewhere frees nothing until both are gone. The result shows what the drive itself reports.</p>
+<h3 id="add">Why do the folders not add up to the used space?</h3>
+<p>Without administrator rights some of Windows' folders cannot be read, and Windows keeps space of its own. Idam works out how much that is and shows it under Not counted.</p>
+<h3 id="button">Why is there no button for Downloads or Docker?</h3>
+<p>Only you know what you still need there. Idam tells you what is big and opens the right place.</p>
+</section>
+<section><h2>The app</h2>
+<h3 id="nano">How small is it really?</h3>
+<p>One file of <span data-fill="size">599 KB</span>. On our laptop it used 12 MB of memory when opened, at most 36 MB in the first scan of a Windows drive with 920,000 files, and no processor time when idle.</p>
+<h3 id="blood">What is it written in?</h3>
+<p><a href="https://blood-lang.org">Blood</a>, using only what Windows itself has: no runtime and no other libraries. <a href="https://example.com/idam-source">The source</a> is there to read, change and build.</p>
+<h3 id="remove">How do I remove it?</h3>
+<p>Delete <code>idam.exe</code>. It leaves no settings and no registry entries.</p>
+<h3 id="ten">Does it run on Windows 10?</h3>
+<p>That has not been tried. It is made for Windows 11, 64-bit.</p>
+<h3 id="bug">Where do I report a problem?</h3>
+<p>On the <a href="https://example.com/idam-source/issues">issues page</a> of the project. Say what you did and what you saw. Pictures of a real drive can show private folder names, so check them first.</p>
+</section>
+</div></div>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://example.com/idam-source/blob/main/LICENSE">MIT License</a>. Idam <span data-fill="version">0.4.0</span>.</p>
+</div></footer>
+</body>
+</html>

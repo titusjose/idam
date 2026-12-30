@@ -3,12 +3,19 @@
 The version here, in `core/about.blood` (About) and in `win/package.blood` (the exe's file properties) is the same;
 `tools/test-about.ps1` checks the last two.
 
+## 0.4.0 - 2026-12-30
+
+- A logo and an icon of its own: the Malayalam ഇ with an English i inside.
+- About has a button to the home page.
+- A home page, a user guide and an FAQ.
+- GitHub builds and tests every change, makes the releases and publishes the pages.
+
 ## 0.3.0 - 2026-12-30
 
 - New name: Idam, Malayalam for "space". It was called Disk Space before.
 - About: who made it, the version and the MIT License. The (i) at the top or F1 opens it.
 - The exe's file properties show the maker and the copyright.
-- Scanning a Windows drive takes about 9 MB less memory at its highest point.
+- Scanning a Windows drive takes about 8 MB less memory at its highest point.
 - Fixed: with a large display scale the window opened larger than the screen.
 - Fixed: without any drive, pressing a key ended the app.
 - The tools take their paths from settings, so that the project builds on any computer.

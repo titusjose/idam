@@ -1,0 +1,23 @@
+# Blood and Clang on a GitHub Windows machine. The zip is checked against the SHA-256 of the release it was
+# pinned from, so a changed file stops the build. For another version change both.
+name: Set up Blood
+description: Puts blood and clang on PATH
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 0.0.26
+        SHA256: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 3 -o blood.zip "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-windows-x86_64.zip"
+        echo "$SHA256 *blood.zip" | sha256sum -c -
+        mkdir blood && unzip -q blood.zip -d blood && rm blood.zip
+        cygpath -w "$PWD/blood/bin" >> "$GITHUB_PATH"
+        command -v clang > /dev/null || echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+        # the made-up drives go here: a folder outside the project, because nothing inside a git project is cleared
+        mkdir -p made-up
+        t="$(cygpath -w "$PWD/made-up")"; { echo "TEMP=$t"; echo "TMP=$t"; } >> "$GITHUB_ENV"
+    - shell: bash
+      run: blood --version && clang --version

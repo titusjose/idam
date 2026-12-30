@@ -1,0 +1,18 @@
+// Makes the site that is published: a copy of docs/ with the version, the exe's size and, if given, new pictures.
+//   node tools/site.js EXE [FOLDER WITH PICTURES]      makes build/site
+//   node tools/site.js EXE --here                      brings the figures in docs/ itself up to date
+// docs/ alone works too: open docs/index.html.
+const fs = require('fs'), path = require('path'), at = p => path.join(__dirname, '..', p);
+const [exe, given] = process.argv.slice(2), here = given === '--here', out = here ? at('docs') : at('build/site');
+if (!exe) { console.error('which exe?'); process.exit(1); }
+const about = fs.readFileSync(at('core/about.blood'), 'utf8'), fill = { version: about.match(/VERSION: str = "([^"]+)"/)[1], size: Math.ceil(fs.statSync(exe).size / 1024) + ' KB' };
+if (!here) { fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(at('docs'), out, { recursive: true }); }
+if (given && !here && fs.existsSync(given)) for (const f of fs.readdirSync(given)) if (fs.existsSync(path.join(out, 'img', f))) { fs.copyFileSync(path.join(given, f), path.join(out, 'img', f)); console.log('new picture', f); }
+let wrong = 0; const pages = fs.readdirSync(out).filter(f => f.endsWith('.html'));
+for (const f of pages) {
+  const s = fs.readFileSync(path.join(out, f), 'utf8').replace(/(data-fill="(\w+)">)[^<]*/g, (all, tag, name) => { if (!fill[name]) throw new Error(`${f}: nothing to fill ${name} with`); return tag + fill[name]; });
+  fs.writeFileSync(path.join(out, f), s);
+  for (const [, url] of s.matchAll(/(?:href|src|srcset)="([^"]+)"/g)) { if (/^https?:/.test(url)) continue; const [file, id] = url.split('#'), p = path.join(out, file || f);
+    if (!fs.existsSync(p) || id && !fs.readFileSync(p, 'utf8').includes(`id="${id}"`)) { console.error(`${f}: ${url} leads nowhere`); wrong++; } }
+}
+console.log(`${pages.length} pages, version ${fill.version}, ${fill.size}, ${wrong} wrong links`); process.exit(wrong ? 1 : 0);

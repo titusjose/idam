@@ -1,0 +1,51 @@
+# Publishes the home page, the user guide and the FAQ from the main branch, with pictures of the app as it is now.
+# Needs once: Settings, Pages, Source: GitHub Actions.
+name: Site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  make:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: The addresses are real
+        run: node tools/address.js
+      - uses: ./.github/actions/setup
+      - run: bash tools/build.sh
+      - name: A screen large enough for the window
+        continue-on-error: true
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Pictures of a made-up drive
+        # one that fails its check is left out with a warning, and the page keeps the one in docs/img
+        continue-on-error: true
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/pictures.ps1 -OutDir build/pictures
+      - run: node tools/site.js build/app/idam.exe build/pictures
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+  publish:
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy

@@ -1,3 +1,8 @@
+Idam 0.4.0, 2026-12-30: only the window changed since 0.3.0 (logo, icon, home page button)
+exe bytes 612864
+{"what":"idam.exe","arguments":"--dark","startMs":62,"starts":[62,61,332,59,66],"computerLoadPct":16,"processes":1,"privateWorkingSetMB":2.2,"privateBytesMB":8.5,"cpuMsPerSecond":0,"seconds":5,"exeKB":599}
+C, one scan in a fresh run: scan done after about 16.6 s memory: 23.7 MB working set, 25.1 MB private, 35.6 MB highest working set, 14 threads, 152 handles, 24 drawing and 13 window objects 
+
 Idam 0.3.0, 2026-12-30, one test at a time
 
 exe bytes 604160
