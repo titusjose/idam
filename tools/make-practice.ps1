@@ -1,12 +1,12 @@
 # Makes a made-up drive for tests: a folder that looks like one, with a file named .practice in it.
 # Everything in it is new and worthless. Prints its path.
-param([string]$Under = 'D:\Tools\tmp')
+param([string]$Under = (& "$PSScriptRoot\where.ps1" tmp))
 $ErrorActionPreference = 'Stop'
 $base = Join-Path $Under ('practice-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $r = "$base\drive"; $out = "$base\outside"
 $old = (Get-Date).AddDays(-30); $script:n = 0
 function Add-Dir($p) { [void][IO.Directory]::CreateDirectory("$r\$p") }
 function Put($p, $kb = 1200, [switch]$Old) {
-  $f = if ($p.StartsWith('D:')) { $p } else { "$r\$p" }; [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($f))
+  $f = if ([IO.Path]::IsPathRooted($p)) { $p } else { "$r\$p" }; [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($f))
   $b = New-Object byte[] ($kb * 1024); $script:n++; (New-Object Random $script:n).NextBytes($b); [IO.File]::WriteAllBytes($f, $b)
   if ($Old) { [IO.File]::SetCreationTime($f, $script:old); [IO.File]::SetLastWriteTime($f, $script:old) } }
 function Age($p) { foreach ($d in @(Get-ChildItem -LiteralPath "$r\$p" -Recurse -Directory -Force | Where-Object { -not ($_.Attributes -band 1024) } | ForEach-Object FullName) + "$r\$p") { [IO.Directory]::SetCreationTime($d, $old); [IO.Directory]::SetLastWriteTime($d, $old) } }
@@ -29,7 +29,10 @@ Junction 'Users\me\.gradle' "$out\sub"; Put 'Users\me\.cargo\registry\src\c\lib.
 # a browser: cache goes, everything else stays
 $c = "$l\BraveSoftware\Brave-Browser\User Data\Default"; Put "$c\Cache\Cache_Data\f_1"; Put "$c\Code Cache\js\1"; Put "$c\Service Worker\CacheStorage\s\1"; Put "$c\Login Data" 40; Put "$c\Bookmarks" 40; Put 'other\User Data\X\Cache\Cache_Data\1'
 Put "$l\ms-playwright\chromium-1\chrome-win\x.bin"; Put "$l\ms-playwright\chromium-2\x.bin"; Put "$l\ms-playwright\mcp-profile\Cookies" 40
-Copy-Item C:\Windows\System32\PING.EXE "$r\$l\ms-playwright\chromium-1\chrome-win\shell.exe"; Copy-Item C:\Windows\System32\PING.EXE "$out\brave.exe"
+Copy-Item $env:SystemRoot\System32\PING.EXE "$r\$l\ms-playwright\chromium-1\chrome-win\shell.exe"; Copy-Item $env:SystemRoot\System32\PING.EXE "$out\brave.exe"
+# one that changes between the check and the clearing, in names from several languages
+$many = [string][char]0x0D07 + [char]0x0D1F + [char]0x0D02 + ' ' + [char]0x00FC + [char]0x6F22 + [char]::ConvertFromUtf32(0x1F4BE)
+Put "$l\Yarn\Cache\v5\$many\$many.bin"; Put "$l\Yarn\Cache\v6\changed.bin"; Put "$l\Yarn\Cache\v6\swapped\1.bin"; Put "$l\Yarn\Cache\v6\plain.bin"
 # dumps
 Put "$l\CrashDumps\a.dmp"; Put "$l\CrashDumps\keep.txt" 5; Put 'Windows\Minidump\m.dmp'; Put 'ProgramData\Microsoft\Windows\WER\ReportQueue\r1\Report.wer'; Put 'Windows\MEMORY.DMP'; Put 'Windows\System32\important.dll'
 # own files and disks: never a button

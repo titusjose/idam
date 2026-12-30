@@ -1,4 +1,6 @@
 *.exe
 *.pdb
 .blood/
+build/
+tools/local.sh
 results/*.tmp

@@ -188,6 +188,24 @@ test "a step is checked, asked about, done, and told" {
     assert !a.asking && a.drives[0].free == 230 * MB
     if a.reports[0] is .Some(p) { assert p.steps.len() == 1 && p.steps[0].title == "Downloads" && p.used == 800 * MB } else { assert false }
 }
+test "About opens at any time, and shows who made the app and the license" {
+    let a = App.new([], Theme.new(true, 0xFF00FF00))
+    for some in [false, true] {
+        if some { a = sample() }
+        assert !a.key(.About).start && a.asking
+        for w in [1.0f64, 820.0, 2000.0] { for h in [1.0f64, 480.0, 720.0] { a.w = w; a.h = h; let _ = a.draw() } }
+        let seen = ""
+        for w in a.draw().words { seen = "$seen${plain(w.text)}\n" }
+        assert std.text.contains(seen, NAME) && std.text.contains(seen, VERSION) && std.text.contains(seen, MAKER)
+        let _ = click(mut a, .Again)
+        assert a.dialog.stage == .License
+        let _ = a.draw()
+        let _ = click(mut a, .Again)
+        assert a.dialog.stage == .About && a.key(.Enter).work is .None && !a.asking
+        let _ = click(mut a, .About)
+        assert a.asking && a.key(.Escape).work is .None && !a.asking
+    }
+}
 test "nothing goes when all of it stays" {
     let a = sample()
     a.dialog.stage = .Ready

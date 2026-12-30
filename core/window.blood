@@ -7,12 +7,12 @@ pub struct Disk { letter: str, name: str, total: u64, free: u64, table: u64 = 0,
 /// `used`: as it was when the scan ended.
 pub struct Report { tree: Tree, steps: Vec<Step>, rest: u64, used: u64 }
 @derive(Copy, Eq) pub enum Tab { Folders, Files, Clear, Missing }
-@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Do { n: u64 }, Bar, Yes, No, Again, Back }
+@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Do { n: u64 }, Bar, Yes, No, Again, Back, About }
 pub struct Spot { at: Box, act: Act }
 /// Work for the task behind the window: look at what a step would do, do it, or take it back.
 pub enum Work { Check { job: Job }, Clear { job: Job, plan: Plan }, Wake { root: Vec<u16> } }
-@derive(Copy, Eq) pub enum Stage { Checking, Ready, Working, Over }
-/// The box in front of the window: one step, from the check to the result.
+@derive(Copy, Eq) pub enum Stage { Checking, Ready, Working, Over, About, License }
+/// The box in front of the window: one step, from the check to the result; or About.
 pub struct Dialog { n: u64, drive: u64, title: str, job: Job, stage: Stage = Stage.Checking, plan: Plan = Plan {}, out: Outcome = Outcome {}, scroll: f64 = 0.0, long: f64 = 0.0, view: f64 = 0.0, focus: u64 = 0, count: u64 = 1, leave: bool = false }
 /// What the window has to do. `open`: a folder or Settings page; `select`: show this file in its folder.
 pub struct Answer { redraw: bool = false, start: bool = false, stop: bool = false, open: Option<Vec<u16>> = .None, select: bool = false, grab: bool = false, release: bool = false, work: Option<Work> = .None }
@@ -26,10 +26,11 @@ pub struct App {
     tab: Tab = Tab.Folders, folder: u32 = 0, rows: Vec<Row> = [], open: Option<u64> = .None, scroll: f64 = 0.0, long: f64 = 0.0
     spots: Vec<Spot> = [], over: Option<Act> = .None, press: Option<Act> = .None, mark: Option<u64> = .None, x: f64 = -1.0, y: f64 = -1.0, held: f64 = 0.0, note: str = "", dialog: Dialog, asking: bool = false, beat: u64 = 0, keyed: bool = false
 }
+fn no_job() -> Job { Job { how: .Folders, rule: 0, root: [], places: [], old: false } }
 pub fn App.new(move drives: Vec<Disk>, theme: Theme) -> App {
     let reports: Vec<Option<Report>> = []
     for _ in drives { reports.push(.None) }
-    App { theme, drives, reports, dialog: Dialog { n: 0, drive: 0, title: "", job: Job { how: .Folders, rule: 0, root: [], places: [], old: false } }, width: Vec.filled(256, 7.0) }
+    App { theme, drives, reports, dialog: Dialog { n: 0, drive: 0, title: "", job: no_job() }, width: Vec.filled(256, 7.0) }
 }
 fn App.report(a: App) -> bool { a.cur < a.reports.len() && !(a.reports[a.cur] is .None) }
 pub fn Report.new(move tree: Tree, d: Disk) -> Report {
@@ -128,16 +129,24 @@ pub fn App.draw(mut a: App) -> Scene {
     let all = a.h
     let p = Pen { s: Scene {}, top: 0.0, end: all }
     a.spots = []
+    a.page(mut p)
+    if a.asking { a.box(mut p) }
+    p.s
+}
+fn App.page(mut a: App, mut p: Pen) {
     let t = a.theme
     let w = a.w / a.ui
     let right = w - PAD
-    if a.drives.is_empty() { p.say(a, Box { x0: PAD, y0: 40.0, x1: right, y1: 70.0 }, .Body, .Left, t.text, wide("No drives found.")); return p.s }
+    let info = Box { x0: right - 32.0, y0: 10.0, x1: right, y1: 42.0 }
+    a.touch(mut p, info, .About, 4.0)
+    p.say(a, info, .Icon, .Middle, t.second, glyph(0xE946))
+    if a.drives.is_empty() { p.say(a, Box { x0: PAD, y0: 40.0, x1: right, y1: 70.0 }, .Body, .Left, t.text, wide("No drives found.")); return }
     // drives
     let x = PAD
     for n in 0..a.drives.len() {
         let text = "${a.drives[n].letter}  ${a.drives[n].name}"
         let wide_ = a.wide_of(wide(text)) * 1.06 + 46.0
-        if x + wide_ > right - 136.0 { break }
+        if x + wide_ > right - 176.0 { break }
         let b = Box { x0: x, y0: 10.0, x1: x + wide_, y1: 42.0 }
         if n == a.cur { p.fill(a, b, 4.0, t.card); p.ring(a, b, 4.0, 1.0, t.edge); p.fill(a, Box { x0: x + wide_ / 2.0 - 8.0, y0: 39.0, x1: x + wide_ / 2.0 + 8.0, y1: 42.0 }, 1.5, t.accent) }
         a.touch(mut p, b, .Drive { n }, 4.0)
@@ -147,7 +156,7 @@ pub fn App.draw(mut a: App) -> Scene {
     }
     let going = !(a.busy is .None)
     let fresh = !going && !a.report()
-    a.button_with(mut p, Box { x0: right - 124.0, y0: 10.0, x1: right, y1: 42.0 }, .Scan, if going { "Stop" } else if fresh { "Scan" } else { "Scan again" }, fresh, if going { 0xE71A } else { 0xE72C }, false)
+    a.button_with(mut p, Box { x0: right - 164.0, y0: 10.0, x1: right - 40.0, y1: 42.0 }, .Scan, if going { "Stop" } else if fresh { "Scan" } else { "Scan again" }, fresh, if going { 0xE71A } else { 0xE72C }, false)
     // used and free
     let d = a.drives[a.cur].clone()
     let used = d.total - d.free
@@ -173,7 +182,7 @@ pub fn App.draw(mut a: App) -> Scene {
         let mid = a.h / a.ui / 2.0 + 60.0
         p.say(a, Box { x0: PAD, y0: mid - 34.0, x1: right, y1: mid - 4.0 }, .Sign, .Middle, t.third, glyph(0xEDA2))
         p.say(a, Box { x0: PAD, y0: mid, x1: right, y1: mid + 24.0 }, .Body, .Middle, t.second, wide(if here { "Results appear when the scan is done." } else { "No scan of ${d.letter} yet." }))
-        return p.s
+        return
     }
     // tabs
     x = PAD
@@ -207,10 +216,8 @@ pub fn App.draw(mut a: App) -> Scene {
         p.fill(a, Box { x0: list.x1 - (if hot { 10.0 } else { 7.0 }), y0: y, x1: list.x1 - 4.0, y1: y + size }, if hot { 3.0 } else { 1.5 }, t.third)
         a.spots.push(Spot { at: Box { x0: a.px(list.x1 - 12.0), y0: p.top, x1: a.px(list.x1), y1: p.end }, act: .Bar })
     }
-    if a.asking { a.box(mut p) }
-    p.s
 }
-fn tab_of(k: u64) -> (Tab, str, f64, u16) { match k { 0 => (.Folders, "Folders", 98.0, 0xE8B7), 1 => (.Files, "Biggest files", 130.0, 0xE8A5), 2 => (.Clear, "Clear space", 124.0, 0xEA99), _ => (.Missing, "Not counted", 126.0, 0xE946) } }
+fn tab_of(k: u64) -> (Tab, str, f64, u16) { match k { 0 => (.Folders, "Folders", 98.0, 0xE8B7), 1 => (.Files, "Biggest files", 130.0, 0xE8A5), 2 => (.Clear, "Clear space", 124.0, 0xEA99), _ => (.Missing, "Not counted", 126.0, 0xE9CE) } }
 fn App.view(a: App) -> f64 { if a.tab == .Clear { return a.h / a.ui - LIST + 10.0 }; a.h / a.ui - PAD - 4.0 - (LIST - 10.0 + (if a.tab == .Folders { 40.0 } else { 4.0 })) }
 fn App.limit(mut a: App, view: f64) {
     if a.scroll > a.long - view { a.scroll = a.long - view }
@@ -401,6 +408,13 @@ fn App.begin(mut a: App, n: u64) -> Answer {
     a.over = .None
     Answer { redraw: true, work: .Some(move work) }
 }
+fn App.about(mut a: App) -> Answer {
+    if a.asking { return Answer {} }
+    a.dialog = Dialog { n: 0, drive: a.cur, title: NAME, job: no_job(), stage: .About, focus: 99 }
+    a.asking = true
+    a.over = .None
+    Answer { redraw: true }
+}
 /// A check ended.
 pub fn App.checked(mut a: App, move plan: Plan) {
     if a.dialog.leave { a.asking = false; return }
@@ -444,6 +458,7 @@ fn App.choose(mut a: App, act: Act) -> Answer {
             return Answer { redraw: true, work: .Some(.Clear { job, plan }) }
         }
         .Again => {
+            if stage == .About || stage == .License { a.dialog.stage = if stage == .About { .License } else { .About }; a.dialog.focus = 99; return Answer { redraw: true } }
             if stage != .Ready && stage != .Over { return Answer {} }
             a.dialog.stage = .Checking
             a.far = Far {}
@@ -494,7 +509,7 @@ fn App.box(mut a: App, mut p: Pen) {
     let w = if all_w < 680.0 { all_w - 40.0 } else { 640.0 }
     let sleep = d.job.how == .Sleep
     let bin = d.job.how == .Bin
-    let name = a.drives[d.drive].letter.clone()
+    let name = if d.drive < a.drives.len() { a.drives[d.drive].letter.clone() } else { "" }
     // the words
     let title = d.title.clone()
     let says: Vec<(str, u32)> = []
@@ -531,6 +546,20 @@ fn App.box(mut a: App, mut p: Pen) {
             if o.left > 0 && !sleep { says.push(("${count(o.left)} ${if o.left == 1 { "thing" } else { "things" }} stayed, because a program holds them open or Windows refused.", t.second)) }
             if !o.note.is_empty() { says.push((o.note.clone(), if o.done { t.second } else { t.text })) }
             if sleep && o.done && o.files > 0 { buttons.push((.Back, "Switch back on", false, 0xEA18)) }
+            buttons.push((.No, "Close", true, 0))
+        }
+        .About => {
+            says.push(("Version $VERSION, from $MAKER", t.text))
+            says.push(("Shows what uses a drive, and clears what is safe to clear. Idam is Malayalam for space.", t.second))
+            says.push(("$COPYRIGHT. Free to use, change and pass on under the MIT License, without any warranty.", t.second))
+            buttons.push((.Again, "Show the license", false, 0))
+            buttons.push((.No, "Close", true, 0))
+        }
+        .License => {
+            title = "MIT License"
+            says.push((COPYRIGHT, t.text))
+            for s in license() { says.push((s.clone(), t.second)) }
+            buttons.push((.Again, "Back", false, 0))
             buttons.push((.No, "Close", true, 0))
         }
     }
@@ -748,6 +777,7 @@ fn App.does(mut a: App, act: Act) -> Answer {
         .Go { n } => if a.reports[a.cur] is .Some(r) { if n < r.steps.len() { return Answer { redraw: true, open: .Some(r.steps[n].open.clone()) } } }
         .Do { n } => return a.begin(n)
         .Yes | .No | .Again | .Back => return a.choose(act)
+        .About => return a.about()
         .Bar => ()
     }
     Answer { redraw: true }
@@ -759,8 +789,8 @@ fn App.reveal(a: App, n: u64) -> Answer {
     }
     Answer {}
 }
-@derive(Copy, Eq) pub enum Key { Up, Down, Enter, Act, Back, Escape, Again, NextTab, LastTab, PageUp, PageDown, Home, End }
-fn App.lines(a: App) -> u64 { if a.reports[a.cur] is .Some(r) { match a.tab { .Folders => a.rows.len(), .Files => r.tree.big.len(), .Clear => r.steps.len(), .Missing => 0 } } else { 0 } }
+@derive(Copy, Eq) pub enum Key { Up, Down, Enter, Act, Back, Escape, Again, NextTab, LastTab, PageUp, PageDown, Home, End, About }
+fn App.lines(a: App) -> u64 { if !a.report() { return 0 }; if a.reports[a.cur] is .Some(r) { match a.tab { .Folders => a.rows.len(), .Files => r.tree.big.len(), .Clear => r.steps.len(), .Missing => 0 } } else { 0 } }
 fn App.pick(mut a: App, n: u64) {
     a.mark = .Some(n)
     let high = match a.tab { .Folders => ROW, .Files => 52.0, _ => FOLD }
@@ -787,6 +817,7 @@ pub fn App.key(mut a: App, k: Key) -> Answer {
         .End => { a.scroll = a.long; if n > 0 { a.pick(n - 1) } }
         .Up => if n > 0 { a.pick(if a.mark is .Some(m) { if m > 0 { m - 1 } else { 0 } } else { 0 }) } else { a.scroll -= 44.0 }
         .Down => if n > 0 { a.pick(if a.mark is .Some(m) { std.num.min(m + 1, n - 1) } else { 0 }) } else { a.scroll += 44.0 }
+        .About => return a.about()
         .Act => if a.tab == .Clear { if a.mark is .Some(m) { return a.begin(m) } }
         .Enter => if a.mark is .Some(m) { return a.does(.Row { n: m }) }
     }

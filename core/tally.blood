@@ -12,7 +12,8 @@ pub struct Big { size: u64, path: Vec<u16> }
 pub struct Skipped { path: Vec<u16>, why: u32 }
 /// The result of reading one folder. Names of its folders lie one after another in `text`.
 pub struct Found { text: Vec<u16> = [], ends: Vec<u32> = [], size: u64 = 0, files: u64 = 0, links: u64 = 0, again: u64 = 0, big: Vec<Big> = [], special: Vec<Big> = [], why: u32 = 0 }
-pub fn Found.reset(mut f: Found) { f.text.clear(); f.ends.clear(); f.size = 0; f.files = 0; f.links = 0; f.again = 0; f.big.clear(); f.special.clear(); f.why = 0 }
+/// Room for the names of an uncommonly full folder (WinSxS has 24,000 folders in it) is given back at once.
+pub fn Found.reset(mut f: Found) { if f.text.len() > 65536 { f.text = []; f.ends = [] } else { f.text.clear(); f.ends.clear() }; f.size = 0; f.files = 0; f.links = 0; f.again = 0; f.big.clear(); f.special.clear(); f.why = 0 }
 
 /// `links`: links and junctions not followed. `again`: further names of files already counted.
 pub struct Tally {

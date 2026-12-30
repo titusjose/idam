@@ -1,0 +1,89 @@
+# Idam: notes for Claude
+
+A Windows 11 app in Blood (0.0.26), Win32 and GDI, that shows what uses a drive and clears what is safe to clear.
+README.md is for users, CHANGELOG.md lists versions. This file has what you need to change the code.
+
+## Limits to keep
+
+- Small and quick is the point of the app. Measure before and after (`tools/measure.js`, `memory` in `tools/shot.ps1`) and say so if something gets worse.
+  At 0.3.0: exe about 590 KB; 12 MB when opened; highest while scanning a Windows drive with 320,000 folders 34 MB; start about 0.1 s; no processor time when idle.
+- No runtime, no libraries besides those of Windows. GDI was measured against Direct2D (README): stay with it unless you measure something better.
+- The app never runs as administrator. Only one step at a time may ask for it.
+
+## Layout
+
+| Folder | What |
+|---|---|
+| `core/` | Everything that does not know Windows: `tally` (sums of a scan), `advice` (the rules: what can be cleared), `plan` (what a check found), `look` (colours, shapes, words), `window` (all views, mouse, keys), `about`, `tests` |
+| `walk/` | Reads folders, with 8 tasks. Cannot write |
+| `tidy/` | The only code that removes anything: check, clear, the administrator part |
+| `win/` | The window: messages, one worker task, `draw` (GDI) |
+| `cli/` | `scan.exe`, for the tests: prints a scan as JSON; `--check` and `--clear` only work in a practice folder |
+| `tools/` | Setup, build, tests, pictures |
+| `spikes/d2d/` | The Direct2D drawing that was compared; not built |
+
+Events go into `core.App` (`moved`, `down`, `up`, `wheel`, `key`), which answers with an `Answer` (what the window must do) and a `Scene` (what to draw).
+So nearly all behaviour can be tested without a window, in `core/tests.blood`.
+
+## Set up and build
+
+Git Bash, from the project's folder. Needs Blood 0.0.26 and Clang 16 or later. Paths of one computer go in `tools/local.sh` (ignored by git; see `tools/local.example.sh`).
+If that file exists, respect where it sends output and temporary files.
+
+    . tools/env.sh
+    blood check --all-errors
+    blood test
+    bash tools/build.sh          # idam.exe in $OUT, scan.exe in $DEV
+
+## Tests
+
+Run from the same shell, so that `$OUT`, `$DEV` and `$TEMP` reach them: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/NAME.ps1`
+
+| Test | When | What |
+|---|---|---|
+| `blood test` | always | sums, rules, every view at many sizes and scales, the dialog |
+| `test-clear.ps1` | after any change in `tidy/`, `walk/` or `core/advice.blood` | presses every button in made-up drives full of traps; compares every file |
+| `test-folder.ps1` | after a change in `walk/` | links, hard links, locked, compressed and long paths; an independent count |
+| `test-window.ps1` | after a change in `win/` or `core/window.blood` | the real window: clears, stops midway, scales of 100 to 250 % |
+| `test-leak.ps1` | after a change in `walk/`, `win/` or `core/tally.blood` | memory over many rounds |
+| `test-about.ps1` | after a change of name, version or license | all places agree |
+| `test-open.ps1` | after a change in `launch` | opens Explorer and Settings, and closes them |
+
+`tools/shot.ps1` drives the real window and saves pictures; its head lists the steps. Look at the pictures, light and dark.
+
+## Rules for clearing
+
+They protect people's files. Do not loosen them, and add a trap to `make-practice.ps1` and a check to `test-clear.ps1` for every new rule.
+
+- **Scripts that press things in a loop start the app with `--no-open`.** Without it one step out of time once opened 255 Explorer windows and used up all memory.
+- **Test only in made-up drives**: `--practice FOLDER`, where FOLDER has a file named `.practice`. Never press a clearing button on a real drive, switch hibernation, empty the real Recycle Bin or answer Windows' administrator question. A person does those by hand (README, "To check by hand").
+- Only names that a rule in `core/advice.blood` lists, only in its places, only what was there at the check (`cutoff`).
+- `erase` opens a file, asks Windows where that handle really is, and deletes by the same handle. Never delete by path.
+- Links are never followed. A link is removed as a link, or stays.
+- Personal folders (`core.personal`) and git projects (`in_project`) stay, whatever a rule says.
+- No button for Downloads, documents, projects, Docker and WSL disks, or anything else that only its owner can judge. Such a step has `why` and `how` instead of a button.
+- `--admin` takes numbers of fixed places, never a path.
+- A program that owns a folder must be closed first.
+
+## Blood: what cost time
+
+- `rejected view_escapes`: a `for` element is borrowed; keep `s.clone()`.
+- `rejected moved_read_param`: parameters are borrowed; take `move x: T` or clone.
+- `rejected unbound_name: core.X` with many followers: one error in `core` hides the names from the other packages. Fix the first error in `core`.
+- `rejected syntax_error: trailing brace closure`: in a condition write `if f({ x => ... })` or put it in parentheses.
+- `$` in a string starts a value; write `$$` for the sign itself (`$$Recycle.Bin`).
+- Failing calls such as `Vec.remove` need `try` or `catch`.
+- `Vec.clear` keeps the room. For something that was once very large, assign `[]` (see `Found.reset`).
+- A function of Windows has to be named in the `ffi.symbols` of its package as well as in the `extern service`.
+- Name and version cannot be shared with `package.blood`: change both places (below).
+- "native link failed", errno 13: a virus scanner still holds the exe that was just built or run. Build under another name, or wait.
+- `--opt s` gives an exe a quarter smaller at the same speed. Always release with it (`tools/build.sh` does).
+- `blood lint` gives advice only; the "empty catch" warnings are meant that way.
+
+## Release
+
+1. Change the version in `core/about.blood` and `win/package.blood`; add it to CHANGELOG.md. The name is in the same two files (`NAME`; `product` and `description`).
+2. `blood check`, `blood test`, `bash tools/build.sh`, then all tests above. Fix what fails.
+3. Measure size, memory and start; update the README. Take new pictures with `tools/pictures.ps1`, **only of a practice folder**: pictures of a real drive show people's folder names.
+4. Look for private things in what you add: names in paths, folder names, addresses, keys.
+5. Commit, tag `vX.Y.Z`. Push or publish only when the owner says so.

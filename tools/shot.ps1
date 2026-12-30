@@ -1,8 +1,11 @@
 # Drives the real window and saves pictures of it: starts it, scans a drive, and does the steps given.
 # Steps, separated by spaces: wait (until the scan is done), sleep:MS, click:X,Y (in points, from the
-# window's inside), move:X,Y, down:X,Y (presses and holds), wheel:N, key:CODE, size:W,H, stop:MS, shot:NAME, draw:TIMES, screen:NAME, memory
-param([Parameter(Mandatory)][string]$Exe, [string]$Arguments = '', [string]$Steps = 'sleep:500 shot:window', [string]$OutDir = 'D:\Tools\tmp\ds')
-Add-Type -AssemblyName System.Drawing
+# window's inside), move:X,Y, down:X,Y (presses and holds), wheel:N, key:CODE, size:W,H, stop:MS, shot:NAME, draw:TIMES, screen:NAME, memory, title
+# -Dpi N draws as on a screen with that many dots per inch: 96 is 100 %, 144 is 150 %
+param([Parameter(Mandatory)][string]$Exe, [string]$Arguments = '', [string]$Steps = 'sleep:500 shot:window', [string]$OutDir = '', [int]$Dpi = 0)
+if ($Dpi) { $Arguments = "$Arguments --dpi $Dpi" }
+if (-not $OutDir) { $OutDir = Join-Path (& "$PSScriptRoot\where.ps1" tmp) 'idam-shots' }
+Add-Type -AssemblyName System.Drawing; [void][IO.Directory]::CreateDirectory($OutDir)
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class W { [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
@@ -18,6 +21,7 @@ public static class W { [StructLayout(LayoutKind.Sequential)] public struct R { 
  public static void Settle(IntPtr h) { Send(h, 0, IntPtr.Zero, IntPtr.Zero); var t = System.Diagnostics.Stopwatch.StartNew(); RedrawWindow(h, IntPtr.Zero, IntPtr.Zero, 0x101); Paint = Math.Max(Paint, t.Elapsed.TotalMilliseconds); Paints.Add(t.Elapsed.TotalMilliseconds); }
  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern int GetGuiResources(IntPtr process, int kind);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int n);
  [DllImport("user32.dll")] public static extern IntPtr SetProcessDpiAwarenessContext(IntPtr c); }
@@ -28,7 +32,7 @@ $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.RedirectStand
 $p = [Diagnostics.Process]::Start($i); $line = $p.StandardOutput.ReadLineAsync()
 if (-not $line.Wait(10000)) { 'no paint after 10 s' }
 Start-Sleep -Milliseconds 300; $p.Refresh(); if ($p.HasExited) { "ended early, code $($p.ExitCode)"; $p.StandardError.ReadToEnd(); exit 1 }
-$h = $p.MainWindowHandle; $u = [W]::GetDpiForWindow($h) / 96
+$h = $p.MainWindowHandle; $u = $(if ($Dpi) { $Dpi } else { [W]::GetDpiForWindow($h) }) / 96
 function Send($m, $w, $x, $y) { [W]::Send($h, $m, [IntPtr]$w, [IntPtr](([int]([double]$y * $u) -shl 16) -bor [int]([double]$x * $u))) }
 function Idle($most) { $t = [Diagnostics.Stopwatch]::StartNew(); $quiet = 0; while ($t.Elapsed.TotalSeconds -lt $most -and $quiet -lt 4) { $p.Refresh(); $a = $p.TotalProcessorTime; Start-Sleep -Milliseconds 250; $p.Refresh(); if (($p.TotalProcessorTime - $a).TotalMilliseconds -lt 1) { $quiet++ } else { $quiet = 0 } }; $t.Elapsed.TotalSeconds - 1 }
 foreach ($s in $Steps -split ' ') {
@@ -42,12 +46,13 @@ foreach ($s in $Steps -split ' ') {
     'wheel' { [W]::Send($h, 0x20A, [IntPtr]([int]$v * 120 * 65536), [IntPtr]0) }
     'key' { [W]::Send($h, 0x100, [IntPtr][int]$v, [IntPtr]0) }
     'size' { [void][W]::SetWindowPos($h, [IntPtr]0, 0, 0, [int]($n[0]), [int]($n[1]), 0x16); Start-Sleep -Milliseconds 200 }
-    'memory' { $p.Refresh(); "memory: $([math]::Round($p.WorkingSet64 / 1MB, 1)) MB working set, $([math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB private, $([math]::Round($p.PeakWorkingSet64 / 1MB, 1)) MB highest working set, $($p.Threads.Count) threads, $($p.HandleCount) handles" }
+    'memory' { $p.Refresh(); "memory: $([math]::Round($p.WorkingSet64 / 1MB, 1)) MB working set, $([math]::Round($p.PrivateMemorySize64 / 1MB, 1)) MB private, $([math]::Round($p.PeakWorkingSet64 / 1MB, 1)) MB highest working set, $($p.Threads.Count) threads, $($p.HandleCount) handles, $([W]::GetGuiResources($p.Handle, 0)) drawing and $([W]::GetGuiResources($p.Handle, 1)) window objects" }
     'screen' {   # from the screen itself, only when this window is in front
       if ([W]::GetForegroundWindow() -ne $h) { 'not in front: no picture taken' } else {
         $f = New-Object W+R; [void][W]::DwmGetWindowAttribute($h, 9, [ref]$f, 16); $b = New-Object Drawing.Bitmap ($f.r - $f.l), ($f.b - $f.t)
         [Drawing.Graphics]::FromImage($b).CopyFromScreen($f.l, $f.t, 0, 0, $b.Size); $b.Save("$OutDir\$v.png"); "saved $v from the screen" }
     }
+    'title' { $p.Refresh(); "title: $($p.MainWindowTitle)" }
     'draw' { foreach ($k in 1..[int]$v) { [W]::Settle($h) } }
     'shot' {
       [W]::Settle($h); Start-Sleep -Milliseconds 80

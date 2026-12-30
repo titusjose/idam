@@ -1,6 +1,6 @@
 # Clears everything that has a button, in a made-up drive full of traps, and compares every file before
 # and after. Touches nothing but its own new folder.
-param([string]$Scan = 'D:\Tools\blood-out\disk-space-dev\scan.exe', [int]$Part = 0)
+param([string]$Scan = (& "$PSScriptRoot\where.ps1" scan), [int]$Part = 0)
 $ErrorActionPreference = 'Stop'; $script:bad = 0
 if (-not $Part) {          # three made-up drives side by side
   $jobs = 1..3 | ForEach-Object { Start-Job { param($f, $s, $n) & powershell -NoProfile -ExecutionPolicy Bypass -File $f -Scan $s -Part $n 2>$null; "exit $LASTEXITCODE" } -ArgumentList $PSCommandPath, $Scan, $_ }
@@ -10,6 +10,10 @@ function Check($what, $ok) { if ($ok) { "ok    $what" } else { "WRONG $what"; $s
 $r = & "$PSScriptRoot\make-practice.ps1"; $base = Split-Path $r; $out = "$base\outside"; $l = "$r\Users\me\AppData\Local"
 function Files { $h = @{}; foreach ($p in (cmd /c "dir /s /b /a-d `"\\?\$base`"")) { if ($p -match "way-out|\\Temp\\link|\.gradle") { continue }; $h[$p.Replace("\\?\$base\", '').Replace("$base\", '')] = 1 }; $h }
 function Act($verb, $title, $wait) { $a = @($verb, $r, $title); if ($wait) { $a += $wait }; & $Scan @a | ConvertFrom-Json }
+# Checks, does $change 2 seconds later, and clears 6 seconds after the check. "late" when the clearing did not wait for the change.
+function Act-While($title, [scriptblock]$change) {
+  $i = New-Object Diagnostics.ProcessStartInfo $Scan, "--clear `"$r`" `"$title`" 6"; $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.CreateNoWindow = $true; $i.StandardOutputEncoding = [Text.Encoding]::UTF8
+  $q = [Diagnostics.Process]::Start($i); $read = $q.StandardOutput.ReadToEndAsync(); Start-Sleep -Seconds 2; & $change; $script:late = $q.HasExited; $q.WaitForExit(); $read.Result | ConvertFrom-Json }
 function Clear-Step($title, [string[]]$gone, $why, $wait) {      # exactly these files must disappear, no more and no less
   $a = Files; $script:o = Act '--clear' $title $wait; $b = Files
   $went = @($a.Keys | Where-Object { -not $b[$_] } | Sort-Object); $want = @($gone | ForEach-Object { "drive\$_" } | Sort-Object)
@@ -31,10 +35,15 @@ try {
   Check '  own \tmp folder is named and stays' ($p.items | Where-Object { $_[0] -eq "$r\tmp" -and $_[3] })
   }
   if ($Part -eq 2) {
-  $late = Start-Job { param($f) Start-Sleep -Milliseconds 1500; [IO.File]::WriteAllBytes($f, (New-Object byte[] 90000)) } -ArgumentList "$l\npm-cache\_cacache\x\late.bin"; $before = Get-Date
-  $a = Files; $o = Act '--clear' 'npm cache' 6; [void]($late | Wait-Job); Remove-Job $late; $b = Files; $went = @($a.Keys | Where-Object { -not $b[$_] })
+  $a = Files; $o = Act-While 'npm cache' { [IO.File]::WriteAllBytes("$l\npm-cache\_cacache\x\late.bin", (New-Object byte[] 90000)) }; Check 'the change came between check and clearing' (-not $late); $b = Files; $went = @($a.Keys | Where-Object { -not $b[$_] })
   Check "npm cache: only _cacache; npx tools, own notes, a project and Documents stay ($($went -join ', '))" ($went.Count -eq 1 -and $went[0] -eq "drive\$u\npm-cache\_cacache\x\1.bin")
   Check '  what came up after the check stays' (Test-Path "$l\npm-cache\_cacache\x\late.bin")
+  # between the check and the clearing: one file is written to, and one folder becomes a link to somewhere else
+  $many = [string][char]0x0D07 + [char]0x0D1F + [char]0x0D02 + ' ' + [char]0x00FC + [char]0x6F22 + [char]::ConvertFromUtf32(0x1F4BE); $y = "$l\Yarn\Cache"
+  $o = Act-While 'Yarn cache' { [IO.File]::AppendAllText("$y\v6\changed.bin", 'new'); [IO.Directory]::Move("$y\v6\swapped", "$out\moved"); cmd /c mklink /j "$y\v6\swapped" "$out\sub" | Out-Null }; Check 'the changes came between check and clearing' (-not $late)
+  Check 'Yarn cache: names from other languages go' (-not (Test-Path -LiteralPath "$y\v5"))
+  Check '  what was written to after the check stays' ((Test-Path "$y\v6\changed.bin") -and -not (Test-Path "$y\v6\plain.bin"))
+  Check '  a folder that became a link after the check: nothing behind it goes' ((Test-Path "$out\sub\precious2.bin") -and (Test-Path "$out\moved\1.bin"))
   Clear-Step 'pip cache' "$u\pip\cache\http\1.bin" 'own notes stay'
   $p = Act '--check' 'uv cache'; Clear-Step 'uv cache' "$u\uv\cache\archive-v0\p\only-here.bin", "$u\uv\cache\archive-v0\p\shared.bin" 'the name in the cache goes'
   Check "  the environment keeps its file, and its space is not claimed: $($p.size) announced, $($o.cleared) cleared" ((Get-Item "$r\work\env\shared.bin").Length -eq 1228800 -and $p.size -eq 1228800 -and $o.cleared -eq 1228800)

@@ -1,7 +1,7 @@
 # Presses "open folder" and "Open Settings" in the real window, in a made-up drive, checks what Windows
 # opened, and closes only what this test opened. "Open System Protection" and "Open Performance Options"
 # are not pressed: those windows run as administrator, so a test could not close them again.
-param([string]$Exe = 'D:\Tools\blood-out\disk-space\disk-space.exe')
+param([string]$Exe = (& "$PSScriptRoot\where.ps1" app))
 $shell = New-Object -ComObject Shell.Application
 $old = @($shell.Windows() | ForEach-Object { $_.HWND }); $settings = @(Get-Process SystemSettings -ErrorAction SilentlyContinue).Id
 $r = & "$PSScriptRoot\make-practice.ps1"; $base = Split-Path $r

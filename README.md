@@ -1,22 +1,30 @@
-# Disk Space
+# Idam
 
-A small Windows 11 app, written in Blood, that shows what uses a drive and how to clear space.
-Looking changes nothing. Under Clear space, buttons remove what is safe to remove, each after a check and your yes.
-The app itself runs without administrator rights; Windows asks only for a step that needs them.
+Shows what uses the space on a drive, and clears what is safe to clear. A small app for Windows 11: one exe of about
+590 KB, nothing to install. *Idam* is Malayalam for "space".
 
-Run `D:\Tools\blood-out\disk-space\disk-space.exe [DRIVE] [--light|--dark]`, for example `disk-space.exe D`.
+![The folders of a drive, biggest first](results/light-folders.png)
 
 - **Folders**: biggest first. Click to go in, Backspace to go back. The icon on a row opens it in Explorer.
 - **Biggest files**
 - **Clear space**: steps sorted by size, with what it is, whether it is safe, and a button or, where there is none, why and how to do it yourself. "Up to" means that only part may come free.
 - **Not counted**: how the total is made up, and what could not be read.
 
-Esc stops a scan, Tab changes the view, arrows and Enter work in the lists, Ctrl+Enter presses a step's button.
+![What can be cleared](results/dark-clear.png)
+
+Looking changes nothing. The app runs without administrator rights; Windows asks only for a step that needs them.
+It sends nothing anywhere.
+
+    idam.exe [DRIVE] [--light|--dark]      for example: idam.exe D
+
+Esc stops a scan, Tab changes the view, arrows and Enter work in the lists, Ctrl+Enter presses a step's button, F1 or the (i) at the top opens About.
 
 ## Clearing
 
 A button first checks: what is there now, its real size, and which program uses it. It then lists what goes and what
 stays and why, asks, does it, and shows the space that came free, measured on the drive.
+
+![The question before anything goes](results/light-confirm.png)
 
 | Button | Goes | Stays |
 |---|---|---|
@@ -49,23 +57,69 @@ What protects your files (`tidy/`):
 - Links and junctions are not followed. A file with several names (hard links) counts once, in the folder where it is met first.
 - "Folders that could not be read" is worked out: used space minus everything found.
 
-## Measured on 2026-12-30 (8 threads, NVMe drives, files already in Windows' cache)
+## Limits
 
-| | C | D |
+- Windows 11, 64-bit. Windows 10 has not been tried.
+- The exe is not signed, so Windows may warn before it starts it the first time.
+- With "Transparency effects" off in Windows, Mica shows as a plain colour.
+- Screen readers cannot read the window's contents.
+- Extra data streams inside files are not counted.
+- Advice goes by folder and file names, so a folder with a well-known name can be taken for a cache. The check shows the full path before anything goes.
+
+## Build
+
+You need Windows, [Git for Windows](https://gitforwindows.org) (for Git Bash), Blood 0.0.26 and Clang 16 or later with the
+Windows SDK and Visual C++ libraries. With `blood` and `clang` on PATH, in Git Bash, from this folder:
+
+    . tools/env.sh
+    blood test
+    bash tools/build.sh
+
+This makes `build/app/idam.exe` and `build/dev/scan.exe` (the scanner alone, for the tests). If the tools are elsewhere,
+or output should go elsewhere, copy `tools/local.example.sh` to `tools/local.sh` and change it; git ignores that file.
+
+## Test
+
+All tests work in made-up folders inside the temporary folder and remove them again. From the same Git Bash:
+
+    for t in clear folder window about; do powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-$t.ps1; done
+
+- `test-clear`: presses every button in made-up drives full of traps and compares every file before and after.
+- `test-folder`: links, hard links, a locked folder and odd files; an independent count must agree.
+- `test-window`: clears and stops midway in the real window, at several display scales.
+- `test-about`: name, version, maker and license agree everywhere.
+- `test-leak`: repeats scans, or all views, in one run and shows whether memory grows.
+- `test-open`: presses the buttons that open Explorer and Settings, and closes what it opened.
+
+`idam.exe --practice FOLDER` treats a folder with a file named `.practice` in it as a drive; `tools/make-practice.ps1` makes one.
+`tools/shot.ps1` drives the real window and takes pictures. Notes for changing the code are in [CLAUDE.md](CLAUDE.md).
+
+### To check by hand
+
+The tests never touch the real Windows, so these need a person:
+
+- [ ] Temporary files: press Clear, agree, and say **No** to Windows' administrator question. The protected folders stay, and the window says so.
+- [ ] The same, saying **Yes**: the lines with a shield go as well.
+- [ ] Hibernation file: Switch off, then Switch back on. `powercfg /a` shows the change.
+- [ ] Recycle Bin: delete a file you do not need, press Empty. Only the bin of that drive is emptied.
+- [ ] Move the window to a screen with another scale: text and lines stay sharp.
+
+## Measured
+
+Two NVMe drives, 8 threads, files already in Windows' cache:
+
+| | Windows drive | Data drive |
 |---|---|---|
-| Files | 920,366 | 502,035 |
-| Scan | 15 s (35.6 s the first time, with 4 readers) | 3.5 s |
-| Used, as Windows shows it | 230.92 GB | 369.95 GB |
-| Files and folders found | 201.65 GB | 365.64 GB |
-| File table and space set aside | 6.62 GB | 0.57 GB |
-| In folders that could not be read | 22.65 GB (143) | 3.74 GB (2) |
-| Memory after the scan (highest) | 20 MB (44 MB) | 15 MB (17 MB) |
+| Files | 920,000 | 500,000 |
+| Scan | 15 s | 3.5 s |
+| Memory after the scan (highest) | 22 MB (34 MB) | 15 MB (17 MB) |
 
-The exe is 583 KB (652 KB before it had buttons; `--opt s` makes the difference). Before a scan it uses 12 MB, of which 2 MB is its own, and it starts in about 0.08 s. It uses no processor time when idle. More in `results/`.
+Opened, it uses 12 MB, of which 2 MB is its own. It starts in about 0.1 s and uses no processor time when idle.
 
-## GDI or Direct2D
+The highest point comes from folders that are known but not read yet: up to 40,000 at once, because Windows' own
+WinSxS holds 24,000 folders side by side. More in `results/`.
 
-The first version of the window, after scanning D, memory of its own only (`results/drawing.txt`):
+The window is drawn with GDI. The first version, after scanning the data drive, memory of its own only (`results/drawing.txt`):
 
 | | exe | memory | start |
 |---|---|---|---|
@@ -76,30 +130,6 @@ The first version of the window, after scanning D, memory of its own only (`resu
 
 The last one was measured with a window whose picture could not be captured, so take it as a rough figure.
 
-## Limits
+## License
 
-- With "Transparency effects" off in Windows, Mica shows as a plain colour.
-- Screen readers cannot read the window's contents.
-- Extra data streams inside files are not counted.
-- Advice goes by folder and file names, so a folder with a well-known name can be taken for a cache. The check shows the full path before anything goes.
-- Tried on made-up folders only: Windows' administrator question, switching hibernation, and emptying the real Recycle Bin have not been run.
-
-## Build and test
-
-In Git Bash, from this folder:
-
-    . tools/env.sh                             # keeps Blood's caches on D
-    blood build win --release --opt s -o "$OUT\\disk-space.exe"
-    blood build cli --release --opt s -o "$DEV\\scan.exe"   # the scanner alone, prints JSON; for the tests
-    blood test
-
-`D:\Tools\blood-out\disk-space` holds only the app. `D:\Tools\blood-out\disk-space-dev` holds the rest: `scan.exe`,
-`disk-space-d2d-0.exe` and `-1.exe` (the first version drawn with Direct2D, on the graphics card and in software),
-and `disk-space-old.exe` and `scan-old.exe` (as they were before the buttons).
-
-- `tools/make-practice.ps1`: makes a small made-up drive full of traps. `disk-space.exe --practice FOLDER` works in it and nowhere else.
-- `tools/test-clear.ps1`: presses every button in made-up drives and compares every file before and after.
-- `tools/test-folder.ps1`: makes a folder with links, hard links, a locked folder and odd files, checks the scan, removes it.
-- `tools/check-size.ps1 FOLDER`: a separate count to compare with.
-- `tools/test-open.ps1`: presses the buttons that open Explorer and Settings.
-- `tools/shot.ps1`: drives the real window and takes pictures.
+Copyright (c) 2026 TITUSLabs. MIT License: see [LICENSE](LICENSE).

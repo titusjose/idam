@@ -1,0 +1,26 @@
+# Changelog
+
+The version here, in `core/about.blood` (About) and in `win/package.blood` (the exe's file properties) is the same;
+`tools/test-about.ps1` checks the last two.
+
+## 0.3.0 - 2026-12-30
+
+- New name: Idam, Malayalam for "space". It was called Disk Space before.
+- About: who made it, the version and the MIT License. The (i) at the top or F1 opens it.
+- The exe's file properties show the maker and the copyright.
+- Scanning a Windows drive takes about 9 MB less memory at its highest point.
+- Fixed: with a large display scale the window opened larger than the screen.
+- Fixed: without any drive, pressing a key ended the app.
+- The tools take their paths from settings, so that the project builds on any computer.
+
+## 0.2.0 - 2026-12-30
+
+- Clear space has buttons where a step can be done safely: each checks first, lists what goes and what stays, asks, and
+  shows the space that came free. The other steps say why there is no button.
+- Administrator rights are asked for only by the step that needs them.
+- A look closer to Windows 11: cards, icons, the accent colour, hover and pressed states, light and dark.
+- Smaller: 583 KB instead of 652 KB.
+
+## 0.1.0 - 2026-12-30
+
+- First version: scans a drive, shows the biggest folders and files, explains what can be cleared and what is not counted.
