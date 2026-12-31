@@ -9,10 +9,15 @@ The version here, in `core/about.blood` (About) and in `win/package.blood` (the 
   Windows and programs, and free, with the name and size of each. In its middle: how much is safe to clear.
 - Below the ring, "Start here": the best three things to clear. Pressing one shows it in Clear space.
 - Pressing a slice, or its line beside the ring, shows only what is in that part. Pressing a line goes to that folder or step.
+- The Overview says where a size is only "up to", how many folders could not be read, and where that space is counted.
+- Keyboard: Tab goes through the Overview too, the arrow keys through its lines, and Esc or Backspace leaves a part.
 - Colours of their own for the parts, and solid Safe and Check first labels with black text, in light and dark. Buttons,
   tabs and bars keep Windows' accent colour.
 - A single file with a step of its own, such as a virtual disk in Downloads, no longer counts in the folder's step as well.
 - Fixed: Scan again now also asks Windows for the free space, which stayed as it was when the app was opened.
+- 613 KB instead of 599 KB, for the Overview. Memory, scan time and start are about as before.
+- The home page and the user guide show the Overview, with new pictures.
+- GitHub's builds also make a release whose tag was missed, and unpack Blood without `unzip`.
 
 ## 0.4.0 - 2026-12-30
 
