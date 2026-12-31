@@ -12,7 +12,7 @@ what is safe to clear. About 610 KB.
 > I clear disk space on my Windows laptop regularly, and I wanted to try the Blood language on a real app. So I built
 > Idam: a nano utility that does this one job, with no bloat.
 
-*Idam* (ഇടം) is Malayalam for space. The [FAQ](docs/faq.html) tells more about the name and the logo.
+*Idam* (ഇടം) is [Malayalam](https://en.wikipedia.org/wiki/Malayalam) for space. The [FAQ](docs/faq.html) tells more about the name and the logo.
 
 ![The whole drive as a ring, split by what you can do about the space](docs/img/light-overview.png)
 
