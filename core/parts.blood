@@ -53,7 +53,7 @@ fn folders_left(t: Tree, own: Vec<u64>) -> Vec<Piece> {
     for i in 0..sum.len() { if sum[i] > 0 { out.push(Piece { part: if system[i] { .System } else { .Yours }, of: .Folder { id: i.to_u32() }, size: sum[i] }) } }
     out
 }
-/// Puts a piece in its place: by part, then the biggest first. A sort of the library's would add 3.5 KB to the app.
+/// Puts a piece in its place: by part, then the biggest first. A sort of the library's would add 3.5 to 9 KB to the app.
 pub fn put_in(mut all: Vec<Piece>, p: Piece) {
     let k = all.len()
     while k > 0 && (all[k - 1].part.nth() > p.part.nth() || (all[k - 1].part == p.part && all[k - 1].size < p.size)) { k -= 1 }

@@ -6,8 +6,8 @@ README.md is for users, CHANGELOG.md lists versions. This file has what you need
 ## Limits to keep
 
 - Small and quick is the point of the app. Measure before and after (`tools/measure.js`, `memory` in `tools/shot.ps1`) and say so if something gets worse.
-  At 0.5.0: exe 631 KB (599 before the Overview); 12 to 13 MB when opened; start about 0.1 s; no processor time when idle.
-  Highest while scanning a Windows drive with 320,000 folders: 33 to 36 MB, measured at 0.4.0 and not again since.
+  At 0.5.0: exe 613 KB (599 before the Overview); 12 to 13 MB when opened; start about 0.1 s; no processor time when idle.
+  Highest while scanning a Windows drive with 320,000 folders: 30 to 36 MB, at 0.4.0 and 0.5.0 alike.
 - No runtime, no libraries besides those of Windows. GDI was measured against Direct2D (README): stay with it unless you measure something better.
 - The app never runs as administrator. Only one step at a time may ask for it.
 
@@ -106,7 +106,7 @@ They protect people's files. Do not loosen them, and add a trap to `make-practic
 - Name and version cannot be shared with `package.blood`: change both places (below).
 - "native link failed", errno 13: a virus scanner still holds the exe that was just built or run. Build under another name, or wait.
 - `--opt s` gives an exe a quarter smaller at the same speed. Always release with it (`tools/build.sh` does).
-- Each `sort_by` adds about 3.5 KB to the exe. For a short list, insert in order (`put_in`).
+- Each `sort_by` adds 3.5 to 9 KB to the exe. For a short list, insert in order (`put_in`).
 - Words whose boxes overlap in one line are drawn twice where they do, and look bold.
 - `blood lint` gives advice only; the "empty catch" warnings are meant that way.
 

@@ -3,7 +3,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/idam-dark.svg"><img src="docs/img/idam-light.svg" width="260" alt="The Idam logo"></picture>
 
 **The nano disk utility for Windows 11.** One tiny exe, no bloat. It shows what uses the space on a drive, and clears
-what is safe to clear. About 630 KB.
+what is safe to clear. About 610 KB.
 
 **Portable**: download the zip, unzip it anywhere, open `idam.exe`. Nothing to install, and it leaves no settings behind.
 

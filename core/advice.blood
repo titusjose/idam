@@ -201,7 +201,9 @@ pub fn sort_out(t: Tree, rest: u64) -> (Vec<Step>, Vec<Piece>) {
             let size = t.nodes[i].size
             if up != NONE { sum[up.to_u64()] -= std.num.min(size, sum[up.to_u64()]) }
             sum[p.rule] += size
-            hits[p.rule].push((size, i.to_u32(), p.nth))
+            let k = hits[p.rule].len()                      // the biggest first
+            while k > 0 && hits[p.rule][k - 1].0 < size { k -= 1 }
+            hits[p.rule].insert(k, (size, i.to_u32(), p.nth)) catch { _ => () }
             owner[i] = r
             break
         }
@@ -227,7 +229,6 @@ pub fn sort_out(t: Tree, rest: u64) -> (Vec<Step>, Vec<Piece>) {
         if sum[i] < 1048576 { continue }
         let r = all[i]
         let found = hits[i].clone()
-        found.sort_by { x, y => y.0.cmp(x.0) }
         let where_: Vec<Vec<u16>> = []
         for h in found { if where_.len() < 5 { where_.push(t.path(h.1)) } }
         let page = !r.page.is_empty()
@@ -249,8 +250,14 @@ pub fn sort_out(t: Tree, rest: u64) -> (Vec<Step>, Vec<Piece>) {
             safe: "Deleting old restore points is safe if Windows works well; you lose the way back to earlier dates. Leave the other protected folders alone."
             how: ["Open System Protection, select the drive and choose Configure. Current Usage shows what restore points take.", "Lower Max Usage, or choose Delete to remove all restore points of this drive."] })
     } else if rest > 0 { pieces.push(Piece { part: .System, of: .Closed, size: rest }) }
-    out.sort_by { x, y => y.size.cmp(x.size) }
-    (out, pieces)
+    // the biggest first; there are few, and a sort of the library's adds up to 9 KB to the app
+    let sorted: Vec<Step> = []
+    for s in out {
+        let k = sorted.len()
+        while k > 0 && sorted[k - 1].size < s.size { k -= 1 }
+        sorted.insert(k, s.clone()) catch { _ => () }
+    }
+    (sorted, pieces)
 }
 fn folder_of(p: Vec<u16>) -> Vec<u16> { let n = p.len(); while n > 0 && p[n - 1] != SLASH { n -= 1 }; p[0..n].to_vec() }
 /// Advice about single big files.

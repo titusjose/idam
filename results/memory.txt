@@ -1,11 +1,15 @@
 Idam 0.5.0 against 0.4.0, 2026-12-31: the Overview was added. Made-up folder with 30,000 folders and 60,000 files, in turns
-exe bytes 645632 (0.4.0: 612864)
+exe bytes 627200 (0.4.0: 612864)
 scan of the folders, median of 9: 2406 ms (0.4.0: 2437 ms)
 opened: 12.6 MB working set, 8.5 MB private (0.4.0: the same)
 after the scan, three runs: 13.0 to 13.7 MB working set, 14.7 to 14.8 MB highest (0.4.0: 13.2 to 13.3 and 14.7 to 14.8)
-start, median of 20 in turns: 70 ms (0.4.0: 84 ms; the difference is chance)
-all views, 60 rounds: working set 13.0 to 13.5 MB, private 18.6 MB throughout
-A real drive was not scanned for this version.
+start, median of 15 in turns, final build, computer busy: 89 ms (0.4.0: 86 ms)
+all views, 40 rounds: working set 12.9 to 13.6 MB, private 18.3 to 18.9 MB
+The scan and after-scan figures above are from a build of 645632 bytes, before two sorts were replaced.
+Real drives, only read, final build, in turns, with other programs keeping the computer busy (so the seconds vary):
+D, twice: processor 18.3 and 18.4 s, highest 15.5 and 15.6 MB (0.4.0: 20.0 and 18.8 s, 15.1 and 15.6 MB)
+C, once: about 28 s, processor 96.9 s, highest 30.3 MB (0.4.0: about 32 s, 100.3 s, 32.3 MB)
+idle for 10 s after each scan: no processor time, both versions
 
 Idam 0.4.0, 2026-12-30: only the window changed since 0.3.0 (logo, icon, home page button)
 exe bytes 612864
