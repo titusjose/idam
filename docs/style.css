@@ -50,6 +50,15 @@ section + section.plain { padding-top: 0; }
 h2 + p, h2 + ul, h2 + .two, h2 + .tab, h2 + dl, h2 + ol, h2 + blockquote { margin-top: 1.1rem; }
 [lang=ml] { font-style: normal; }
 section picture img { border: 1px solid var(--line); }
+/* A word with a small note: opens by pointer, focus or tap; note.js closes it. The note starts on the line below the word. */
+.word button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: help; text-decoration: underline dotted; text-underline-offset: .18em; }
+.word button:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+.word .tip { display: block; visibility: hidden; position: absolute; z-index: 1; left: 0; width: 18rem; margin-top: .3rem; padding: .8rem 1rem; background: var(--pale); color: var(--text); border: 1px solid var(--line); box-shadow: 0 .5rem 1.5rem #0A154040; font-size: 1rem; line-height: 1.45; }
+.word .tip::before { content: ""; position: absolute; inset: -.7rem 0 100%; }
+.word .tip > * { display: block; }
+.word .tip a { margin-top: .4rem; }
+.word:not(.shut):is(:hover, :focus-within) .tip { visibility: visible; }
+.word { position: relative; }
 .points { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .points li { padding-left: 1.5rem; position: relative; }
 .points li::before { content: ""; position: absolute; left: 0; top: .5em; width: .7rem; height: .7rem; background: var(--sky); }
@@ -86,6 +95,9 @@ footer .from img { width: 9.5rem; }
 footer a { color: #D3E6FF; }
 
 @media (max-width: 48rem) {
+  .word { position: static; }                    /* on a phone the note starts at the edge of the text */
+  p:has(.word) { position: relative; }
+  .word .tip { max-width: 100%; }
   .hero .in, .two { grid-template-columns: 1fr; }
   .hero .in { padding-block: 2.6rem; gap: 2.2rem; }
   .figures { grid-template-columns: 1fr 1fr; }
