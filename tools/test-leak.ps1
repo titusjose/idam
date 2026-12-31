@@ -7,7 +7,7 @@ $base = ''
 if ($Drive) { $arguments = "$Drive --dark --no-open"; $round = 'key:116 wait memory'; $first = 'wait memory' }
 else {
   $r = & "$PSScriptRoot\make-practice.ps1"; $base = Split-Path $r; $arguments = "--practice $r --dark --no-open"; $first = 'key:116 sleep:1500'
-  $round = 'key:116 sleep:150 key:36 key:13 key:8 key:9 draw:1 key:9 draw:1 click:850,316 sleep:300 draw:1 key:27 draw:1 key:9 draw:1 key:112 draw:1 key:9 key:13 draw:1 key:27 key:9 draw:1 memory'
+  $round = 'key:116 sleep:150 key:36 key:13 draw:1 key:27 key:9 key:36 key:13 key:8 key:9 draw:1 key:9 draw:1 click:850,316 sleep:300 draw:1 key:27 draw:1 key:9 draw:1 key:112 draw:1 key:9 key:13 draw:1 key:27 key:9 draw:1 memory'
 }
 try { $out = @(& "$PSScriptRoot\shot.ps1" -Exe $Exe -Arguments $arguments -Steps "$first $((@($round) * $Times) -join ' ')") }
 finally {

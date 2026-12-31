@@ -83,6 +83,19 @@ fn shape(mut px: Vec<u32>, w: i64, top: i64, rows: i64, s: core.Shape) {
     let full = times(s.ink, 255)
     let from = std.num.max(std.num.max(y0, top), s.top.to_i64())
     let to = std.num.min(std.num.min(y1, top + rows), s.end.to_i64())
+    if s.arc is .Some(c) {
+        for y in from..to {
+            let base = ((y - top) * w).to_u64()
+            for x in x0..x1 {
+                let a = (c.cover(x.to_f64() + 0.5, y.to_f64() + 0.5) * 255.0 + 0.5).to_u32()
+                if a == 0 { continue }
+                let ink = times(s.ink, a)
+                let i = base + x.to_u64()
+                px[i] = over(px[i], ink, 255 - (ink >> 24))
+            }
+        }
+        return
+    }
     let round = r.ceil().to_i64()
     for y in from..to {
         let base = ((y - top) * w).to_u64()

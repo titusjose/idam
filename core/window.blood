@@ -5,10 +5,12 @@ namespace core
 /// `table`, `aside`: used space that belongs to no file (the file table; set aside for updates).
 pub struct Disk { letter: str, name: str, total: u64, free: u64, table: u64 = 0, aside: u64 = 0, root: Vec<u16> = [] }
 /// `used`: as it was when the scan ended.
-pub struct Report { tree: Tree, steps: Vec<Step>, rest: u64, used: u64 }
-@derive(Copy, Eq) pub enum Tab { Folders, Files, Clear, Missing }
-@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Do { n: u64 }, Bar, Yes, No, Again, Back, About, Home }
-pub struct Spot { at: Box, act: Act }
+/// `places`: all that is in no step (parts.blood).
+pub struct Report { tree: Tree, steps: Vec<Step>, places: Vec<Piece>, rest: u64, used: u64 }
+@derive(Copy, Eq) pub enum Tab { Overview, Folders, Files, Clear, Missing }
+@derive(Copy, Eq) pub enum Act { Drive { n: u64 }, Scan, Tab { t: Tab }, Row { n: u64 }, Crumb { id: u32 }, Reveal { n: u64 }, Go { n: u64 }, Do { n: u64 }, All, Bar, Yes, No, Again, Back, About, Home }
+/// A place to click; with `arc`, only a slice of a ring in the box.
+pub struct Spot { at: Box, act: Act, arc: Option<Arc> = .None }
 /// Work for the task behind the window: look at what a step would do, do it, or take it back.
 pub enum Work { Check { job: Job }, Clear { job: Job, plan: Plan }, Wake { root: Vec<u16> } }
 @derive(Copy, Eq) pub enum Stage { Checking, Ready, Working, Over, About, License }
@@ -18,12 +20,14 @@ pub struct Dialog { n: u64, drive: u64, title: str, job: Job, stage: Stage = Sta
 pub struct Answer { redraw: bool = false, start: bool = false, stop: bool = false, open: Option<Vec<u16>> = .None, select: bool = false, grab: bool = false, release: bool = false, work: Option<Work> = .None }
 @derive(Copy, Eq) enum Kind { Folder, Loose, Small, Rest }
 struct Row { kind: Kind, id: u32, size: u64, name: Vec<u16>, note: str }
+/// A line in the overview. `whole`: the size of the folder with all that is in it, if that is more.
+struct Thing { of: Of, size: u64, whole: u64 = 0, upto: bool = false, care: Option<Care> = .None, icon: u16, name: Vec<u16>, under: Vec<u16> }
 @derive(Copy) pub struct Far { files: u64 = 0, folders: u64 = 0, bytes: u64 = 0, skipped: u64 = 0 }
 
 pub struct App {
     w: f64 = 1000.0, h: f64 = 720.0, ui: f64 = 1.0, theme: Theme, width: Vec<f64>
     drives: Vec<Disk>, reports: Vec<Option<Report>>, cur: u64 = 0, busy: Option<u64> = .None, far: Far = Far {}
-    tab: Tab = Tab.Folders, folder: u32 = 0, rows: Vec<Row> = [], open: Option<u64> = .None, scroll: f64 = 0.0, long: f64 = 0.0
+    tab: Tab = Tab.Overview, part: Option<Part> = .None, folder: u32 = 0, rows: Vec<Row> = [], open: Option<u64> = .None, scroll: f64 = 0.0, long: f64 = 0.0
     spots: Vec<Spot> = [], over: Option<Act> = .None, press: Option<Act> = .None, mark: Option<u64> = .None, x: f64 = -1.0, y: f64 = -1.0, held: f64 = 0.0, note: str = "", dialog: Dialog, asking: bool = false, beat: u64 = 0, keyed: bool = false
 }
 fn no_job() -> Job { Job { how: .Folders, rule: 0, root: [], places: [], old: false } }
@@ -37,15 +41,20 @@ pub fn Report.new(move tree: Tree, d: Disk) -> Report {
     let known = tree.nodes[0].size + d.table + d.aside
     let used = d.total - d.free
     let rest = if used > known { used - known } else { 0 }
-    let steps = advice(tree, rest)
-    Report { tree, steps, rest, used }
+    let (steps, places) = sort_out(tree, rest)
+    if d.table > 0 { places.push(Piece { part: .System, of: .Table, size: d.table }) }
+    if d.aside > 0 { places.push(Piece { part: .System, of: .Aside, size: d.aside }) }
+    let sorted: Vec<Piece> = []
+    for p in places { put_in(mut sorted, p) }
+    Report { tree, steps, places: sorted, rest, used }
 }
 /// The scan of drive `n` ended; `.None` when it was stopped.
 pub fn App.finished(mut a: App, n: u64, move r: Option<Report>) {
     a.busy = .None
     if r is .None { a.note = "Scan stopped."; return }
+    if r is .Some(now) { if now.used <= a.drives[n].total { a.drives[n].free = a.drives[n].total - now.used } }
     a.reports[n] = move r
-    if n == a.cur { a.enter(0) }
+    if n == a.cur { a.part = .None; a.enter(0) }
 }
 fn App.enter(mut a: App, id: u32) {
     a.folder = id
@@ -85,6 +94,13 @@ fn Pen.bar(mut p: Pen, a: App, b: Box, part: f64, ink: u32) {
     p.fill(a, b, r, a.theme.track)
     let w = (b.x1 - b.x0) * (if part > 1.0 { 1.0 } else { part })
     if w > 0.5 { p.fill(a, Box { x1: b.x0 + (if w < r * 2.0 { r * 2.0 } else { w }), ..b }, r, ink) }
+}
+/// Safe and Check first in the full colour of their part; Careful, which is neither, only tinted.
+fn Pen.badge(mut p: Pen, a: App, b: Box, c: Care) {
+    let t = a.theme
+    let (back, ink, word) = match c { .Safe => (t.safe, t.on_badge, "Safe"), .Check => (t.check, t.on_badge, "Check first"), .Careful => (faint(t.bad, 0x20), t.bad, "Careful") }
+    p.fill(a, b, 11.0, back)
+    p.say(a, b, .Small, .Middle, ink, wide(word))
 }
 fn App.is_over(a: App, act: Act) -> bool { a.over == .Some(act) }
 /// The faint background under the mouse, and the place to click.
@@ -186,7 +202,7 @@ fn App.page(mut a: App, mut p: Pen) {
     }
     // tabs
     x = PAD
-    for k in 0..4u64 {
+    for k in 0..5u64 {
         let (tab, name, wide_, icon) = tab_of(k)
         let b = Box { x0: x, y0: 176.0, x1: x + wide_, y1: 208.0 }
         let on = a.tab == tab
@@ -206,7 +222,7 @@ fn App.page(mut a: App, mut p: Pen) {
     let view = a.view()
     let inside = if a.tab == .Clear { Box { x0: list.x0, y0: top, x1: list.x1 - 10.0, y1: a.h / a.ui } } else { Box { x0: list.x0 + 4.0, y0: top, x1: list.x1 - 12.0, y1: list.y1 - 4.0 } }
     a.limit(view)
-    a.long = match a.tab { .Folders => a.folders(mut p, inside), .Files => a.files(mut p, inside), .Clear => a.clear(mut p, inside), .Missing => a.missing(mut p, inside) }
+    a.long = match a.tab { .Overview => a.overview(mut p, inside), .Folders => a.folders(mut p, inside), .Files => a.files(mut p, inside), .Clear => a.clear(mut p, inside), .Missing => a.missing(mut p, inside) }
     a.limit(view)
     // scroll bar
     if a.long > view + 1.0 {
@@ -217,7 +233,7 @@ fn App.page(mut a: App, mut p: Pen) {
         a.spots.push(Spot { at: Box { x0: a.px(list.x1 - 12.0), y0: p.top, x1: a.px(list.x1), y1: p.end }, act: .Bar })
     }
 }
-fn tab_of(k: u64) -> (Tab, str, f64, u16) { match k { 0 => (.Folders, "Folders", 98.0, 0xE8B7), 1 => (.Files, "Biggest files", 130.0, 0xE8A5), 2 => (.Clear, "Clear space", 124.0, 0xEA99), _ => (.Missing, "Not counted", 126.0, 0xE9CE) } }
+fn tab_of(k: u64) -> (Tab, str, f64, u16) { match k { 0 => (.Overview, "Overview", 110.0, 0xEB05), 1 => (.Folders, "Folders", 98.0, 0xE8B7), 2 => (.Files, "Biggest files", 130.0, 0xE8A5), 3 => (.Clear, "Clear space", 124.0, 0xEA99), _ => (.Missing, "Not counted", 126.0, 0xE9CE) } }
 fn App.view(a: App) -> f64 { if a.tab == .Clear { return a.h / a.ui - LIST + 10.0 }; a.h / a.ui - PAD - 4.0 - (LIST - 10.0 + (if a.tab == .Folders { 40.0 } else { 4.0 })) }
 fn App.limit(mut a: App, view: f64) {
     if a.scroll > a.long - view { a.scroll = a.long - view }
@@ -288,6 +304,136 @@ fn App.folders(mut a: App, mut p: Pen, v: Box) -> f64 {
     }
     a.rows.len().to_f64() * ROW
 }
+// The overview: the ring, its legend, and below it where to start or what is in the part that was pressed.
+const RING: f64 = 190.0
+/// A line of the legend; five are as high as the ring.
+const LEGEND: f64 = 38.0
+/// Where the list below the ring starts, and a line of it.
+const LISTED: f64 = 244.0
+const ITEM: f64 = 48.0
+/// The lines below the ring: the best steps, or all pieces of the part that was pressed.
+fn App.things(a: App) -> Vec<Thing> {
+    let out: Vec<Thing> = []
+    let .Some(r) = a.reports[a.cur] else { return out }
+    let pieces: Vec<Piece> = []
+    if a.part is .Some(part) { for p in r.pieces(a.drives[a.cur]) { if p.part == part && p.of != .Free { pieces.push(p) } } }
+    else { for n in best(r.steps) { pieces.push(Piece { part: part_of(r.steps[n].care), of: .Step { n }, size: r.steps[n].size }) } }
+    for p in pieces {
+        let of = p.of
+        let size = p.size
+        out.push(match of {
+            .Step { n } => { let s = r.steps[n]; Thing { of, size, upto: s.upto, care: .Some(s.care), icon: s.icon, name: wide(s.title), under: if s.where_.is_empty() { [] } else { s.where_[0].clone() } } }
+            .Folder { id } => { let k = r.tree.nodes[id.to_u64()]; Thing { of, size, whole: if id != 0 { k.size } else { 0 }, icon: 0xE8B7, name: if id == 0 { wide("Files outside folders") } else { k.name.clone() }, under: r.tree.path(id) } }
+            .Swap => Thing { of, size, icon: 0xE964, name: wide("Swap file"), under: wide("Windows keeps parts of its own apps here") }
+            .Table => Thing { of, size, icon: 0xE72E, name: wide("The drive's file table"), under: wide("Windows' list of all files") }
+            .Aside => Thing { of, size, icon: 0xE72E, name: wide("Set aside for updates"), under: wide("Windows keeps this free for itself") }
+            .Closed => Thing { of, size, icon: 0xE72E, name: wide("Folders that could not be read"), under: wide("Worked out from the drive's total") }
+            _ => Thing { of, size, icon: 0xE72E, name: wide("Changed since the scan"), under: wide("Scan again to see where it is") }
+        })
+    }
+    out
+}
+fn App.overview(mut a: App, mut p: Pen, v: Box) -> f64 {
+    let t = a.theme
+    let pieces: Vec<Piece> = if a.reports[a.cur] is .Some(r) { r.pieces(a.drives[a.cur]) } else { [] }
+    let upto: Vec<bool> = if a.reports[a.cur] is .Some(r) { [r.upto(.Safe), r.upto(.Check), false, false, false] } else { return 0.0 }
+    let size = sums(pieces)
+    let whole = a.drives[a.cur].total
+    let from = v.y0 - a.scroll
+    let y = from + 8.0
+    // the legend
+    let x = v.x0 + RING + 44.0
+    for n in 0..5u64 {
+        let part = part_at(n)
+        let b = Box { x0: x, y0: y + n.to_f64() * LEGEND, x1: v.x1, y1: y + (n + 1).to_f64() * LEGEND - 2.0 }
+        if a.part == .Some(part) { p.fill(a, b, 5.0, t.over) }
+        a.line(mut p, b, n, true)
+        p.fill(a, Box { x0: x + 10.0, y0: b.y0 + 11.0, x1: x + 24.0, y1: b.y0 + 25.0 }, 4.0, t.part(part))
+        p.say(a, Box { x0: x + 36.0, y0: b.y0 + 1.0, x1: v.x1 - 200.0, y1: b.y0 + 19.0 }, if a.part == .Some(part) { .Strong } else { .Body }, .Left, t.text, wide(part.name()))
+        p.say(a, Box { x0: x + 36.0, y0: b.y0 + 19.0, x1: v.x1 - 200.0, y1: b.y0 + 35.0 }, .Small, .Left, t.third, wide(part.about()))
+        p.say(a, Box { x0: v.x1 - 196.0, x1: v.x1 - 152.0, ..b }, .Small, .Right, t.third, wide(percent(size[n], whole)))
+        p.say(a, Box { x0: v.x1 - 150.0, x1: v.x1 - 12.0, ..b }, .Strong, .Right, t.text, wide(if upto[n] && size[n] > 0 { "up to ${amount(size[n])}" } else { amount(size[n]) }))
+    }
+    // the ring; the slice under the mouse stands out a little
+    let cx = a.px(v.x0 + 16.0 + RING / 2.0)
+    let cy = a.px(y + RING / 2.0)
+    let turns = slices(size)
+    for n in 0..5u64 {
+        if size[n] == 0 { continue }
+        let part = part_at(n)
+        let hot = a.is_over(.Row { n })
+        let r = (RING / 2.0 - (if hot { 0.0 } else { 4.0 })) * a.ui
+        let arc = Arc.new(cx, cy, r, 62.0 * a.ui, turns[n].0, turns[n].1, 2.0 * a.ui)
+        let other = if a.part is .Some(q) { q != part } else { false }
+        let ink = if other && part != .Free { faint(t.part(part), 0x55) } else { t.part(part) }
+        let at = Box { x0: (cx - r).floor() - 1.0, y0: (cy - r).floor() - 1.0, x1: (cx + r).ceil() + 1.0, y1: (cy + r).ceil() + 1.0 }
+        p.s.shapes.push(Shape { at, r: 0.0, line: 0.0, ink, top: p.top, end: p.end, arc: .Some(arc) })
+        let seen = Box { y0: if at.y0 < p.top { p.top } else { at.y0 }, y1: if at.y1 > p.end { p.end } else { at.y1 }, ..at }
+        if seen.y1 > seen.y0 { a.spots.push(Spot { at: seen, act: .Row { n }, arc: .Some(arc) }) }
+    }
+    let mid = Box { x0: v.x0 + 16.0 + 36.0, y0: y + 78.0, x1: v.x0 + 16.0 + RING - 36.0, y1: y + 110.0 }
+    if upto[0] && size[0] > 0 { p.say(a, Box { y0: y + 58.0, y1: y + 78.0, ..mid }, .Small, .Middle, t.second, wide("up to")) }
+    p.say(a, mid, .Title, .Middle, t.text, wide(amount(size[0])))
+    p.say(a, Box { y0: y + 110.0, y1: y + 130.0, ..mid }, .Small, .Middle, t.second, wide("safe to clear"))
+    // the list
+    let things = a.things()
+    let head = from + LISTED - 36.0
+    p.fill(a, Box { x0: v.x0 + 12.0, y0: head - 6.0, x1: v.x1 - 4.0, y1: head - 5.0 }, 0.0, t.track)
+    let text = if a.part is .Some(q) { q.name() } else { "Start here" }
+    // boxes of words in one line must not overlap: what lies in both is drawn twice
+    let more = v.x0 + 24.0 + a.wide_of(wide(text)) * 1.06
+    p.say(a, Box { x0: v.x0 + 12.0, y0: head + 4.0, x1: more - 4.0, y1: head + 32.0 }, .Strong, .Left, t.text, wide(text))
+    let hint = if a.part is .Some(q) { if q == .Free { "Nothing to do here." } else if things.is_empty() { "Nothing was found." } else { "Biggest first. Press a line to go there." } } else if things.is_empty() { "Nothing worth clearing was found on this drive." } else { "The best things to clear. Press one to see it in Clear space." }
+    p.say(a, Box { x0: more, y0: head + 4.0, x1: v.x1 - 120.0, y1: head + 32.0 }, .Small, .Left, t.second, wide(hint))
+    if !(a.part is .None) { a.button(mut p, Box { x0: v.x1 - 104.0, y0: head + 3.0, x1: v.x1 - 4.0, y1: head + 33.0 }, .All, "Start here", false) }
+    y = from + LISTED
+    for k in 0..things.len() {
+        let b = Box { x0: v.x0, y0: y + 1.0, x1: v.x1, y1: y + ITEM - 1.0 }
+        y += ITEM
+        if a.px(b.y1) < p.top || a.px(b.y0) > p.end { continue }
+        let i = things[k]
+        a.line(mut p, b, 5 + k, true)
+        p.say(a, Box { x0: b.x0 + 10.0, x1: b.x0 + 38.0, ..b }, .Sign, .Middle, t.text, glyph(i.icon))
+        p.say(a, Box { x0: b.x0 + 50.0, y0: b.y0 + 3.0, x1: v.x1 - 320.0, y1: b.y0 + 24.0 }, .Body, .Left, t.text, i.name.clone())
+        p.say(a, Box { x0: b.x0 + 50.0, y0: b.y0 + 24.0, x1: v.x1 - 320.0, y1: b.y0 + 43.0 }, .Small, .Left, t.third, i.under.clone())
+        p.s.words[p.s.words.len() - 1].path = true
+        if i.care is .Some(c) { p.badge(a, Box { x0: v.x1 - 276.0, y0: b.y0 + 12.0, x1: v.x1 - 188.0, y1: b.y0 + 34.0 }, c) }
+        else if i.whole >= i.size + 1048576 { p.say(a, Box { x0: v.x1 - 316.0, x1: v.x1 - 188.0, ..b }, .Small, .Right, t.third, wide("part of ${amount(i.whole)}")) }
+        p.say(a, Box { x0: v.x1 - 180.0, x1: v.x1 - 40.0, ..b }, .Strong, .Right, t.text, wide(if i.upto { "up to ${amount(i.size)}" } else { amount(i.size) }))
+        p.say(a, Box { x0: v.x1 - 32.0, x1: v.x1 - 8.0, ..b }, .Tiny, .Middle, t.third, glyph(0xE76C))
+    }
+    // what is not exact
+    let says = ""
+    if a.reports[a.cur] is .Some(r) {
+        if upto[0] || upto[1] { says = "\"Up to\" means that only part of it may come free. " }
+        if r.tree.skipped_count > 0 { says = "$says${count(r.tree.skipped_count)} ${if r.tree.skipped_count == 1 { "folder" } else { "folders" }} could not be read. " }
+        if r.rest > 0 { says = "$says${amount(r.rest)} is in no file that was found; it counts under ${if r.rest >= 1073741824 { "Check first, as protected folders" } else { "Windows and programs" }}." }
+    }
+    if !says.is_empty() { y = a.paragraph(mut p, v.x0 + 12.0, y + 6.0, v.x1 - v.x0 - 60.0, says, t.third) }
+    y - from + 4.0
+}
+fn App.choose_part(mut a: App, part: Option<Part>) {
+    a.part = part
+    a.mark = .None
+    a.scroll = 0.0
+    if part is .None { return }
+    let _ = a.draw()                // to learn how long it is
+    let end = LISTED + std.num.min(a.things().len(), 3).to_f64() * ITEM          // in a low window, down to the first lines
+    if end > a.view() { a.scroll = end - a.view() }
+    a.limit(a.view())
+}
+/// A line of the overview was pressed: 0 to 4 are the parts, then comes the list.
+fn App.pressed(mut a: App, n: u64) -> Answer {
+    if n < 5 { let part = part_at(n); let mark = a.mark; a.choose_part(if a.part == .Some(part) { .None } else { .Some(part) }); a.mark = mark; return Answer { redraw: true } }
+    let things = a.things()
+    if n - 5 >= things.len() { return Answer {} }
+    match things[n - 5].of {
+        .Step { n: step } => { a.show(.Clear); return a.does(.Row { n: step }) }
+        .Folder { id } => { a.show(.Folders); a.enter(id) }
+        _ => a.show(.Missing)
+    }
+    Answer { redraw: true }
+}
 fn split(p: Vec<u16>) -> (Vec<u16>, Vec<u16>) { let n = p.len(); while n > 0 && p[n - 1] != SLASH { n -= 1 }; (p[0..n].to_vec(), p[n..p.len()].to_vec()) }
 fn App.files(mut a: App, mut p: Pen, v: Box) -> f64 {
     let big: Vec<Big> = if a.reports[a.cur] is .Some(r) { r.tree.big.clone() } else { [] }
@@ -337,15 +483,13 @@ fn App.clear(mut a: App, mut p: Pen, v: Box) -> f64 {
         a.spot(p, b, .Row { n })
         if a.mark == .Some(n) { p.ring(a, b, 6.0, 2.0, t.text) }
         p.say(a, Box { x0: b.x0 + 14.0, x1: b.x0 + 42.0, ..b }, .Sign, .Middle, t.text, glyph(s.icon))
-        let (ink, word) = match s.care { .Safe => (t.good, "Safe"), .Check => (t.warn, "Check first"), .Careful => (t.bad, "Careful") }
         p.say(a, Box { x0: b.x0 + 56.0, y0: y + 11.0, x1: v.x1 - 424.0, y1: y + 32.0 }, .Body, .Left, t.text, wide(s.title))
         if !s.where_.is_empty() {
             p.say(a, Box { x0: b.x0 + 56.0, y0: y + 32.0, x1: v.x1 - 424.0, y1: y + 51.0 }, .Small, .Left, t.third, s.where_[0].clone())
             p.s.words[p.s.words.len() - 1].path = true
         }
         let badge = Box { x0: v.x1 - 412.0, y0: y + 21.0, x1: v.x1 - 324.0, y1: y + 43.0 }
-        p.fill(a, badge, 11.0, faint(ink, 0x20))
-        p.say(a, badge, .Small, .Middle, ink, wide(word))
+        p.badge(a, badge, s.care)
         p.say(a, Box { x0: v.x1 - 316.0, x1: v.x1 - 178.0, ..b }, .Strong, .Right, t.text, wide(if s.upto { "up to ${amount(s.size)}" } else { amount(s.size) }))
         if !s.verb.is_empty() { let off = !a.can(); a.button_with(mut p, Box { x0: v.x1 - 162.0, y0: y + 16.0, x1: v.x1 - 52.0, y1: y + 48.0 }, .Do { n }, s.verb, false, 0, off) }
         p.say(a, Box { x0: v.x1 - 40.0, x1: v.x1 - 16.0, ..b }, .Tiny, .Middle, t.second, glyph(if on { 0xE70E } else { 0xE70D }))
@@ -716,7 +860,7 @@ fn App.missing(mut a: App, mut p: Pen, v: Box) -> f64 {
 // Events
 fn App.find(a: App, x: f64, y: f64) -> Option<Act> {
     let k = a.spots.len()
-    while k > 0 { k -= 1; if a.spots[k].at.has(x, y) { return .Some(a.spots[k].act) } }
+    while k > 0 { k -= 1; if a.spots[k].at.has(x, y) && (if a.spots[k].arc is .Some(c) { c.cover(x, y) > 0.0 } else { true }) { return .Some(a.spots[k].act) } }
     .None
 }
 pub fn App.moved(mut a: App, x: f64, y: f64) -> Answer {
@@ -773,11 +917,13 @@ pub fn App.wheel(mut a: App, steps: f64) -> Answer {
 fn App.show(mut a: App, t: Tab) { a.tab = t; a.scroll = 0.0; a.mark = .None; a.long = 0.0; a.open = .None }
 fn App.does(mut a: App, act: Act) -> Answer {
     match act {
-        .Drive { n } => { a.cur = n; a.enter(0) }
+        .Drive { n } => { a.cur = n; a.part = .None; a.enter(0) }
         .Scan => { if a.busy is .None { a.busy = .Some(a.cur); a.far = Far {}; a.note = ""; return Answer { redraw: true, start: true } }; return Answer { redraw: true, stop: true } }
-        .Tab { t } => a.show(t)
+        .Tab { t } => { if a.tab == t { a.part = .None }; a.show(t) }
+        .All => a.choose_part(.None)
         .Crumb { id } => a.enter(id)
         .Row { n } => match a.tab {
+            .Overview => return a.pressed(n)
             .Folders => { if n < a.rows.len() { let kind = a.rows[n].kind; if kind == .Folder { let id = a.rows[n].id; a.enter(id) } else if kind == .Rest { a.show(.Missing) } } }
             .Files => return a.reveal(n)
             .Clear => {
@@ -809,12 +955,13 @@ fn App.reveal(a: App, n: u64) -> Answer {
     Answer {}
 }
 @derive(Copy, Eq) pub enum Key { Up, Down, Enter, Act, Back, Escape, Again, NextTab, LastTab, PageUp, PageDown, Home, End, About }
-fn App.lines(a: App) -> u64 { if !a.report() { return 0 }; if a.reports[a.cur] is .Some(r) { match a.tab { .Folders => a.rows.len(), .Files => r.tree.big.len(), .Clear => r.steps.len(), .Missing => 0 } } else { 0 } }
+fn App.lines(a: App) -> u64 { if !a.report() { return 0 }; if a.reports[a.cur] is .Some(r) { match a.tab { .Overview => 5 + a.things().len(), .Folders => a.rows.len(), .Files => r.tree.big.len(), .Clear => r.steps.len(), .Missing => 0 } } else { 0 } }
 fn App.pick(mut a: App, n: u64) {
     a.mark = .Some(n)
     let high = match a.tab { .Folders => ROW, .Files => 52.0, _ => FOLD }
     if a.tab == .Clear { a.open = .None }
     let y = n.to_f64() * high
+    if a.tab == .Overview { y = if n < 5 { 0.0 } else { LISTED + (n - 5).to_f64() * ITEM }; high = if n < 5 { 12.0 + (n + 1).to_f64() * LEGEND } else { ITEM } }
     let view = a.view()
     if y < a.scroll { a.scroll = y }
     if y + high > a.scroll + view { a.scroll = y + high - view }
@@ -826,10 +973,10 @@ pub fn App.key(mut a: App, k: Key) -> Answer {
     let view = a.view()
     match k {
         .Again => { if !(a.busy is .None) || a.drives.is_empty() { return Answer {} }; return a.does(.Scan) }
-        .Escape => { if !(a.busy is .None) { return Answer { redraw: true, stop: true } }; a.mark = .None; a.open = .None }
-        .Back => { if a.tab == .Folders && a.folder != 0 { let up = if a.reports[a.cur] is .Some(r) { r.tree.nodes[a.folder.to_u64()].up } else { 0 }; a.enter(up) } }
-        .NextTab => a.show(match a.tab { .Folders => .Files, .Files => .Clear, .Clear => .Missing, .Missing => .Folders })
-        .LastTab => a.show(match a.tab { .Folders => .Missing, .Files => .Folders, .Clear => .Files, .Missing => .Clear })
+        .Escape => { if !(a.busy is .None) { return Answer { redraw: true, stop: true } }; a.mark = .None; a.open = .None; if a.tab == .Overview { a.choose_part(.None) } }
+        .Back => { if a.tab == .Overview { a.choose_part(.None) } else if a.tab == .Folders && a.folder != 0 { let up = if a.reports[a.cur] is .Some(r) { r.tree.nodes[a.folder.to_u64()].up } else { 0 }; a.enter(up) } }
+        .NextTab => a.show(match a.tab { .Overview => .Folders, .Folders => .Files, .Files => .Clear, .Clear => .Missing, .Missing => .Overview })
+        .LastTab => a.show(match a.tab { .Overview => .Missing, .Folders => .Overview, .Files => .Folders, .Clear => .Files, .Missing => .Clear })
         .PageUp => a.scroll -= view
         .PageDown => a.scroll += view
         .Home => { a.scroll = 0.0; if n > 0 { a.pick(0) } }

@@ -11,9 +11,9 @@ namespace core
 pub struct Place { path: Vec<u16>, only: Vec<str>, admin: bool, keep: bool, nth: u64, leave: str }
 /// `old`: only what nothing has touched for a week. `root`: the drive, or the made-up one of a test.
 pub struct Job { how: How, rule: u64, root: Vec<u16>, places: Vec<Place>, old: bool }
-/// `upto`: the size shown is the most it can free. `open`: a folder, a page of Windows' Settings, or a
+/// `upto`: the size shown is the most it can free. `guess`: the size is worked out, nothing was found. `open`: a folder, a page of Windows' Settings, or a
 /// window of Windows. `verb`: the words on the button that acts; `why`: the reason when there is none.
-pub struct Step { title: str, icon: u16, size: u64, upto: bool, care: Care, what: str, safe: str, how: Vec<str>, where_: Vec<Vec<u16>>, open: Vec<u16>, open_text: str, verb: str = "", why: str = "", job: Option<Job> = .None }
+pub struct Step { title: str, icon: u16, size: u64, upto: bool, care: Care, what: str, safe: str, how: Vec<str>, where_: Vec<Vec<u16>>, open: Vec<u16>, open_text: str, verb: str = "", why: str = "", job: Option<Job> = .None, guess: bool = false }
 
 struct P { at: str, only: Vec<str>, admin: bool = false, keep: bool = false, leave: str = "" }
 fn whole(at: str) -> P { P { at: at.clone(), only: ["*"] } }
@@ -172,7 +172,17 @@ fn fits(nodes: Vec<Node>, id: u32, p: Hunt) -> bool {
 }
 
 /// `rest`: bytes in folders that could not be read.
-pub fn advice(t: Tree, rest: u64) -> Vec<Step> {
+pub fn advice(t: Tree, rest: u64) -> Vec<Step> { let (steps, _) = sort_out(t, rest); steps }
+/// The folder of the list that a file is in; small folders are not in the list, so it may be one further up.
+fn holder(t: Tree, path: Vec<u16>) -> u64 {
+    let parts = below(t.nodes[0].name, path)
+    let at: u32 = 0
+    let k: u64 = 0
+    for i in 1..t.nodes.len() { if k + 1 < parts.len() && t.nodes[i].up == at && same(t.nodes[i].name, parts[k]) { at = i.to_u32(); k += 1 } }
+    at.to_u64()
+}
+/// The steps, and all that is in none of them, as pieces (parts.blood). Nothing is counted twice.
+pub fn sort_out(t: Tree, rest: u64) -> (Vec<Step>, Vec<Piece>) {
     let all = rules()
     let places: Vec<Hunt> = []
     for i in 0..all.len() { for k in 0..all[i].places.len() { places.push(hunt(i, k, all[i].places[k].at)) } }
@@ -196,6 +206,22 @@ pub fn advice(t: Tree, rest: u64) -> Vec<Step> {
             break
         }
     }
+    let own: Vec<u64> = []
+    for n in t.nodes { own.push(n.own + n.small) }
+    // a file with a step of its own counts there, and not in its folder as well
+    let single: Vec<Step> = []
+    let swap: u64 = 0
+    for f in t.special {
+        let step = from_file(f, t.path(0))
+        let is_swap = step is .None && holds(f.path, "\\swapfile.sys")
+        if step is .None && !is_swap { continue }
+        let i = holder(t, f.path)
+        let size = std.num.min(f.size, own[i])
+        own[i] -= size
+        if owner[i] != NONE { let r = owner[i].to_u64(); sum[r] -= std.num.min(size, sum[r]) }
+        if is_swap { swap += size }
+        if step is .Some(s) { single.push(s.clone()) }
+    }
     let out: Vec<Step> = []
     for i in 0..all.len() {
         if sum[i] < 1048576 { continue }
@@ -213,15 +239,18 @@ pub fn advice(t: Tree, rest: u64) -> Vec<Step> {
         }
         out.push(Step { title: r.title.clone(), icon: r.icon, size: sum[i], upto: r.upto, care: r.care, what: r.what.clone(), safe: r.safe.clone(), how: r.how.clone(), open: if page { wide(r.page) } else { where_[0].clone() }, open_text: if !page { "Open folder" } else if r.act == .Bin { "Open Recycle Bin" } else { "Open Settings" }, where_, verb: if job is .None { "" } else { r.verb.clone() }, why: r.why.clone(), job })
     }
-    for f in t.special { if from_file(f, t.path(0)) is .Some(s) { out.push(s.clone()) } }
+    for s in single { out.push(s.clone()) }
+    for i in 0..own.len() { if owner[i] != NONE && sum[owner[i].to_u64()] >= 1048576 { own[i] = 0 } }          // in a step
+    let pieces = folders_left(t, own)
+    if swap > 0 { pieces.push(Piece { part: .System, of: .Swap, size: swap }) }
     if rest >= 1073741824 {
-        out.push(Step { title: "Restore points and protected folders", size: rest, upto: true, care: .Check, icon: 0xEA18, open: wide("system:SystemPropertiesProtection.exe"), open_text: "Open System Protection", where_: [t.path(0)], why: "these are your way back when Windows breaks, and it is your choice how far back you want to be able to go."
+        out.push(Step { title: "Restore points and protected folders", size: rest, upto: true, guess: true, care: .Check, icon: 0xEA18, open: wide("system:SystemPropertiesProtection.exe"), open_text: "Open System Protection", where_: [t.path(0)], why: "these are your way back when Windows breaks, and it is your choice how far back you want to be able to go."
             what: "Space in folders that only an administrator may read. On most computers the biggest part is System Restore points."
             safe: "Deleting old restore points is safe if Windows works well; you lose the way back to earlier dates. Leave the other protected folders alone."
             how: ["Open System Protection, select the drive and choose Configure. Current Usage shows what restore points take.", "Lower Max Usage, or choose Delete to remove all restore points of this drive."] })
-    }
+    } else if rest > 0 { pieces.push(Piece { part: .System, of: .Closed, size: rest }) }
     out.sort_by { x, y => y.size.cmp(x.size) }
-    out
+    (out, pieces)
 }
 fn folder_of(p: Vec<u16>) -> Vec<u16> { let n = p.len(); while n > 0 && p[n - 1] != SLASH { n -= 1 }; p[0..n].to_vec() }
 /// Advice about single big files.

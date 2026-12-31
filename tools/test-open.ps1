@@ -6,7 +6,7 @@ $shell = New-Object -ComObject Shell.Application
 $old = @($shell.Windows() | ForEach-Object { $_.HWND }); $settings = @(Get-Process SystemSettings -ErrorAction SilentlyContinue).Id
 $r = & "$PSScriptRoot\make-practice.ps1"; $base = Split-Path $r
 try {
-  & "$PSScriptRoot\shot.ps1" -Exe $Exe -Arguments "--practice $r --dark" -Steps 'key:116 sleep:1200 key:36 key:40 shot:open-row click:605,322 sleep:2500 key:9 key:9 click:300,316 shot:open-step click:301,570 sleep:2500'
+  & "$PSScriptRoot\shot.ps1" -Exe $Exe -Arguments "--practice $r --dark" -Steps 'key:116 sleep:1200 key:9 key:36 key:40 shot:open-row click:605,322 sleep:2500 key:9 key:9 click:300,316 shot:open-step click:301,570 sleep:2500'
 } finally {
   foreach ($j in "$r\Users\me\go\pkg\mod\m@v1\way-out", "$r\Users\me\AppData\Local\Temp\link", "$r\Users\me\.gradle") { if (Test-Path $j) { [IO.Directory]::Delete($j, $false) } }
 }

@@ -1,0 +1,124 @@
+/// Where the space of a drive goes, by what you can do about it. The drive is cut into pieces, and each
+/// byte is in exactly one of them. The ring in the window shows the sums of the pieces of each part; the
+/// pieces themselves are what a second ring around it would show.
+namespace core
+
+@derive(Copy, Eq) pub enum Part { Safe, Check, Yours, System, Free }
+/// What a piece is: a step of Clear space, a folder (without what other pieces count), or space that
+/// belongs to no folder: the swap file, the file table, set aside for updates, folders that could not be
+/// read, what changed since the scan, and free space.
+@derive(Copy, Eq) pub enum Of { Step { n: u64 }, Folder { id: u32 }, Swap, Table, Aside, Closed, Changed, Free }
+@derive(Copy, Eq) pub struct Piece { part: Part, of: Of, size: u64 }
+
+pub fn part_at(n: u64) -> Part { match n { 0 => .Safe, 1 => .Check, 2 => .Yours, 3 => .System, _ => .Free } }
+pub fn Part.nth(p: Part) -> u64 { match p { .Safe => 0, .Check => 1, .Yours => 2, .System => 3, .Free => 4 } }
+pub fn Part.name(p: Part) -> str { match p { .Safe => "Safe to clear", .Check => "Check first", .Yours => "Your files", .System => "Windows and programs", .Free => "Free" } }
+pub fn Part.about(p: Part) -> str { match p { .Safe => "Programs make or download it again", .Check => "Only you can tell whether you need it", .Yours => "Documents, projects and all other folders", .System => "Windows, installed programs and their data", .Free => "Nothing is stored here" } }
+/// What is marked Careful is in use by Windows itself.
+pub fn part_of(c: Care) -> Part { match c { .Safe => .Safe, .Check => .Check, .Careful => .System } }
+
+fn any_of(name: [u16], list: Vec<str>) -> bool { for n in list { if like(name, n) { return true } }; false }
+/// Whether a folder starts something of Windows or of programs, by its name and place. What lies in it
+/// belongs to it. Everything else is the user's own.
+fn of_system(nodes: Vec<Node>, i: u64) -> bool {
+    let up = nodes[i].up.to_u64()
+    if up == 0 { return any_of(nodes[i].name, ["Windows", "Windows.old", "Program Files*", "ProgramData", "$$*", "System Volume Information", "Recovery", "PerfLogs", "MSOCache", "Config.Msi", "WindowsApps"]) }
+    let top = nodes[up].up.to_u64()
+    if top == 0 { return same(nodes[up].name, wide("Users")) && any_of(nodes[i].name, ["Default", "Default User", "All Users"]) }
+    in_home(nodes, i) && any_of(nodes[i].name, ["AppData", ".*", "anaconda3", "miniconda3", "miniforge3"])
+}
+/// Directly inside a user's own folder.
+fn in_home(nodes: Vec<Node>, i: u64) -> bool {
+    let up = nodes[i].up.to_u64()
+    if up == 0 { return false }
+    let top = nodes[up].up.to_u64()
+    top != 0 && nodes[top].up == 0 && same(nodes[top].name, wide("Users"))
+}
+/// The pieces that are folders. `own`: the bytes of each folder that no step counts and that are not in
+/// a folder of the list. A piece is a folder at the top of the drive, a user's folder, or one directly in it.
+fn folders_left(t: Tree, own: Vec<u64>) -> Vec<Piece> {
+    let at: Vec<u32> = Vec.filled(t.nodes.len(), 0u32)          // the folder whose piece this one is in
+    let system: Vec<bool> = Vec.filled(t.nodes.len(), false)
+    let sum: Vec<u64> = Vec.filled(t.nodes.len(), 0u64)
+    for i in 0..t.nodes.len() {
+        if i > 0 {                                              // parents come first in the list
+            let up = t.nodes[i].up.to_u64()
+            let user = up > 0 && t.nodes[up].up == 0 && same(t.nodes[up].name, wide("Users"))
+            at[i] = if up == 0 || user || in_home(t.nodes, i) { i.to_u32() } else { at[up] }
+            system[i] = system[up] || (at[i] == i.to_u32() && of_system(t.nodes, i))
+        }
+        sum[at[i].to_u64()] += own[i]
+    }
+    let out: Vec<Piece> = []
+    for i in 0..sum.len() { if sum[i] > 0 { out.push(Piece { part: if system[i] { .System } else { .Yours }, of: .Folder { id: i.to_u32() }, size: sum[i] }) } }
+    out
+}
+/// Puts a piece in its place: by part, then the biggest first. A sort of the library's would add 3.5 KB to the app.
+pub fn put_in(mut all: Vec<Piece>, p: Piece) {
+    let k = all.len()
+    while k > 0 && (all[k - 1].part.nth() > p.part.nth() || (all[k - 1].part == p.part && all[k - 1].size < p.size)) { k -= 1 }
+    all.insert(k, p) catch { _ => () }
+}
+/// The whole drive in pieces, by part and then by size. They add up to the drive's size, always: free
+/// space is what Windows says now, and what the scan cannot account for is a piece of its own.
+pub fn Report.pieces(r: Report, d: Disk) -> Vec<Piece> {
+    let all = r.places.clone()
+    for n in 0..r.steps.len() { put_in(mut all, Piece { part: part_of(r.steps[n].care), of: .Step { n }, size: r.steps[n].size }) }
+    let free = std.num.min(d.free, d.total)
+    let room = d.total - free
+    let out: Vec<Piece> = []
+    for p in all {
+        let size = std.num.min(p.size, room)
+        room -= size
+        if size > 0 { out.push(Piece { size, ..p }) }
+    }
+    if room > 0 { out.push(Piece { part: .System, of: .Changed, size: room }) }
+    if free > 0 { out.push(Piece { part: .Free, of: .Free, size: free }) }
+    out
+}
+/// The size of each part.
+pub fn sums(pieces: Vec<Piece>) -> Vec<u64> {
+    let out: Vec<u64> = Vec.filled(5, 0u64)
+    for p in pieces { out[p.part.nth()] += p.size }
+    out
+}
+/// Whether only some of a part may come free.
+pub fn Report.upto(r: Report, p: Part) -> bool { if p != .Safe && p != .Check { return false }; for s in r.steps { if s.upto && part_of(s.care) == p { return true } }; false }
+
+/// The smallest slice, in turns: enough to see and to press.
+const LEAST: f64 = 0.012
+/// Where the slice of each part starts and ends, in turns from the top, clockwise. Tiny parts are drawn a
+/// little larger than they are, and the others give way.
+pub fn slices(size: Vec<u64>) -> Vec<(f64, f64)> {
+    let all: f64 = 0.0
+    for s in size { all += s.to_f64() }
+    let least = LEAST * all
+    let tiny: f64 = 0.0
+    let rest: f64 = 0.0
+    for s in size { if s > 0 { if s.to_f64() < least { tiny += 1.0 } else { rest += s.to_f64() } } }
+    let out: Vec<(f64, f64)> = []
+    let from: f64 = 0.0
+    for s in size {
+        let part = if s == 0 { 0.0 } else if s.to_f64() < least { LEAST } else { s.to_f64() / rest * (1.0 - LEAST * tiny) }
+        out.push((from, from + part))
+        from += part
+    }
+    out
+}
+/// The best three steps to begin with. Safe ones come first, unless they are tiny beside the biggest step
+/// (less than a twentieth of it); then those to check; the biggest first in each. What was only worked out comes last.
+pub fn best(steps: Vec<Step>) -> Vec<u64> {
+    let most: u64 = 0
+    for s in steps { if s.care != .Careful && !s.guess && s.size > most { most = s.size } }
+    let class: Vec<u64> = []
+    for s in steps { class.push(if s.care == .Careful || s.size == 0 { 4 } else if s.guess { 3 } else if s.care == .Check { 1 } else if s.size >= most / 20 { 0 } else { 2 }) }
+    let out: Vec<u64> = []
+    while out.len() < 3 {
+        let one: u64 = 0
+        for n in 1..steps.len() { if class[n] < class[one] || (class[n] == class[one] && steps[n].size > steps[one].size) { one = n } }
+        if steps.is_empty() || class[one] == 4 { break }
+        out.push(one)
+        class[one] = 4
+    }
+    out
+}

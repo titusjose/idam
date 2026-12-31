@@ -31,12 +31,12 @@
 <section id="get"><h2>Get and start it</h2>
 <p>You need Windows 11, 64-bit. Idam is portable: there is nothing to install.</p>
 <ol>
-  <li>Download <a href="https://github.com/titusjose/idam/releases/download/v0.4.0/idam-0.4.0-portable-x64.zip"><code data-fill="zip">idam-0.4.0-portable-x64.zip</code></a>.</li>
+  <li>Download <a href="https://github.com/titusjose/idam/releases/download/v0.5.0/idam-0.5.0-portable-x64.zip"><code data-fill="zip">idam-0.5.0-portable-x64.zip</code></a>.</li>
   <li>Right-click it, choose <b>Extract All</b>, and pick any folder.</li>
   <li>Open <code>idam.exe</code> in that folder.</li>
 </ol>
 <p>The exe is not signed, so Windows may show "Windows protected your PC" the first time. To be sure you have the right file, compare the zip's SHA-256 with the one on the <a href="https://github.com/titusjose/idam/releases/latest">release page</a>. In PowerShell, in the folder with the zip:</p>
-<p><code>Get-FileHash <span data-fill="zip">idam-0.4.0-portable-x64.zip</span></code></p>
+<p><code>Get-FileHash <span data-fill="zip">idam-0.5.0-portable-x64.zip</span></code></p>
 <p>If they are the same, choose <b>More info</b>, then <b>Run anyway</b>. To remove Idam, delete the folder you extracted.</p>
 </section>
 
@@ -45,6 +45,20 @@
 </section>
 
 <section id="read"><h2>Read the result</h2>
+<h3>Overview</h3>
+<p>The ring is the whole drive, split by what you can do about the space. Its middle says how much is safe to clear.</p>
+<picture><source srcset="img/dark-overview.png" media="(prefers-color-scheme: dark)"><img src="img/light-overview.png" width="1235" height="892" alt="The Overview: a ring in five colours, the name and size of each part beside it, and three things to start with below" loading="lazy"></picture>
+<ul>
+  <li><b>Safe to clear</b> (green): programs make or download it again.</li>
+  <li><b>Check first</b> (orange): only you can tell whether you still need it. Downloads, the Recycle Bin and virtual disks are here, and so is what Windows lets only an administrator read, if that is 1 GB or more.</li>
+  <li><b>Your files</b> (blue): documents, projects and every other folder that is not known to belong to Windows or a program.</li>
+  <li><b>Windows and programs</b> (grey): Windows, installed programs, their data in your user folder (AppData, and folders that start with a dot), the page file and the hibernation file.</li>
+  <li><b>Free</b> (faint grey).</li>
+</ul>
+<p><b>Start here</b> lists the best three things to clear: safe ones first, unless they are tiny beside the others. Click one to see it in Clear space; nothing is cleared by that.</p>
+<p>Click a slice, or its line beside the ring, to see only what is in that part. Click it again, or press Esc, to go back.</p>
+<picture><source srcset="img/dark-part.png" media="(prefers-color-scheme: dark)"><img src="img/light-part.png" width="1235" height="892" alt="The Overview after a click on Your files: only the folders in that part, biggest first" loading="lazy"></picture>
+<p>Every byte counts once, so the parts add up to the drive's size. A folder can be split: caches in it count as safe, the rest elsewhere; its line then says "part of" and the size of the whole folder. Very small slices are drawn a little larger, so that you can click them; the sizes beside them are exact.</p>
 <h3>Folders</h3>
 <p>Biggest first. Click a folder to go in, press Backspace to go back. The icon on a row opens the folder in Explorer.</p>
 <picture><source srcset="img/dark-folders.png" media="(prefers-color-scheme: dark)"><img src="img/light-folders.png" width="1235" height="892" alt="The Folders view" loading="lazy"></picture>
@@ -101,7 +115,7 @@
 <section id="keys"><h2>Keys and options</h2>
 <div class="tab"><table><tbody>
 <tr><th><kbd>F5</kbd></th><td>Scan, or scan again</td></tr>
-<tr><th><kbd>Esc</kbd></th><td>Stop a scan, close a box</td></tr>
+<tr><th><kbd>Esc</kbd></th><td>Stop a scan, close a box, go back to Start here</td></tr>
 <tr><th><kbd>Tab</kbd></th><td>Next view</td></tr>
 <tr><th>Arrows, <kbd>Enter</kbd></th><td>Move in a list, open a line</td></tr>
 <tr><th><kbd>Backspace</kbd></th><td>Up one folder</td></tr>
@@ -115,7 +129,7 @@
 <ul>
   <li>It does not find duplicates, uninstall programs, clean the registry, or make Windows faster.</li>
   <li>It does not work by itself or on a schedule. Nothing goes without your yes.</li>
-  <li>It knows places by their folder names, so an ordinary folder with a well-known name can be taken for a cache. Read the paths in the list before you agree.</li>
+  <li>It knows places by their folder names. So a program or game that you put in a folder of your own counts under Your files, and an ordinary folder with a well-known name can be taken for a cache. Read the paths in the list before you agree.</li>
   <li>Screen readers cannot read the window's contents yet.</li>
   <li>Windows 10 has not been tried.</li>
 </ul>
@@ -125,7 +139,7 @@
 </main>
 <footer><div class="in">
   <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
-  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam <span data-fill="version">0.4.0</span>.</p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam <span data-fill="version">0.5.0</span>.</p>
 </div></footer>
 </body>
 </html>

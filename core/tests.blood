@@ -84,6 +84,7 @@ fn click(mut a: App, act: Act) -> Answer {
 }
 test "going into folders and back" {
     let a = sample()
+    let _ = click(mut a, .Tab { t: .Folders })
     let _ = click(mut a, .Row { n: 0 })                    // the biggest: space that no file has
     assert a.tab == .Missing
     let _ = click(mut a, .Tab { t: .Folders })
@@ -127,8 +128,9 @@ fn plan_of(n: u64) -> Plan {
 }
 test "a window of any size can be drawn" {
     let a = sample()
-    for w in [1.0f64, 300.0, 820.0, 3000.0] { for h in [1.0f64, 200.0, 520.0, 2000.0] { for u in [1.0f64, 1.25, 2.5] { for t in [Tab.Folders, .Files, .Clear, .Missing] {
+    for w in [1.0f64, 300.0, 820.0, 3000.0] { for h in [1.0f64, 200.0, 520.0, 2000.0] { for u in [1.0f64, 1.25, 2.5] { for t in [Tab.Overview, .Folders, .Files, .Clear, .Missing] {
         a.w = w; a.h = h; a.ui = u; a.show(t)
+        if t == .Overview { for n in 0..5u64 { a.choose_part(.Some(part_at(n))); let _ = a.draw(); let _ = a.wheel(-3.0) } }
         a.open = .Some(0)
         let _ = a.draw()
         let _ = a.wheel(-3.0)
@@ -215,4 +217,150 @@ test "nothing goes when all of it stays" {
     a.asking = true
     a.dialog.plan.add(Item { path: wide("X:\\c"), size: 5, files: 1, why: "Chrome is open" })
     assert a.choose(.Yes).work is .None && a.dialog.plan.size == 0 && a.dialog.plan.stays == 5
+}
+
+fn step_named(s: Vec<Step>, title: str) -> u64 { for x in s { if x.title == title { return x.size } }; 0 }
+/// A drive with a bit of everything: caches in caches, disks in folders of all kinds, Windows' own files.
+fn mixed() -> Tree {
+    let t = pretend([
+        ("X:\\", ["Users", "Windows", "Program Files", "Projects"], 50 * MB), ("X:\\Projects", ["npm-cache"], 70 * MB), ("X:\\Projects\\npm-cache", [], 3 * MB), ("X:\\Program Files", [], 90 * MB), ("X:\\Windows", ["Temp"], 200 * MB), ("X:\\Windows\\Temp", [], 6 * MB)
+        ("X:\\Users", ["me", "Default"], 0), ("X:\\Users\\Default", [], 2 * MB), ("X:\\Users\\me", ["AppData", "Downloads", "Documents", ".vscode", "Windows"], 1 * MB), ("X:\\Users\\me\\Documents", [], 80 * MB), ("X:\\Users\\me\\.vscode", [], 9 * MB), ("X:\\Users\\me\\Windows", [], 5 * MB), ("X:\\Users\\me\\Downloads", [], 40 * MB)
+        ("X:\\Users\\me\\AppData", ["Local"], 0), ("X:\\Users\\me\\AppData\\Local", ["Temp", "Packages"], 11 * MB), ("X:\\Users\\me\\AppData\\Local\\Packages", [], 30 * MB), ("X:\\Users\\me\\AppData\\Local\\Temp", ["wsl-crashes"], 10 * MB), ("X:\\Users\\me\\AppData\\Local\\Temp\\wsl-crashes", [], 20 * MB)], MB)
+    for f in [("X:\\pagefile.sys", 30u64), ("X:\\hiberfil.sys", 10), ("X:\\swapfile.sys", 4), ("X:\\Users\\me\\Downloads\\old.vhdx", 25), ("X:\\Users\\me\\AppData\\Local\\Packages\\u\\LocalState\\ext4.vhdx", 28), ("X:\\Projects\\vm\\a.vhd", 60)] { t.special.push(Big { size: f.1 * MB, path: wide(f.0) }) }
+    t
+}
+fn piece(r: Report, path: str) -> Option<Piece> { for p in r.places { if p.of is .Folder { id } { if plain(r.tree.path(id)) == path { return .Some(p) } } }; .None }
+fn total(v: Vec<u64>) -> u64 { let s: u64 = 0; for x in v { s += x }; s }
+test "each byte of a scan is in one step or one folder, and files with a step of their own are not counted twice" {
+    let t = mixed()
+    let all = t.nodes[0].size
+    let (steps, places) = sort_out(t, 0)
+    let sum: u64 = 0
+    for s in steps { sum += s.size }
+    for p in places { sum += p.size }
+    assert sum == all
+    assert step_named(steps, "Downloads") == 15 * MB && step_named(steps, "Virtual disk") == 60 * MB && step_named(steps, "WSL disk") == 28 * MB
+    assert step_named(steps, "Temporary files") == 16 * MB && step_named(steps, "Crash dumps") == 20 * MB && step_named(steps, "npm cache") == 3 * MB
+}
+test "folders belong to you, or to Windows and programs, by where they are" {
+    let r = Report.new(mixed(), Disk { letter: "X:", name: "", total: 2000 * MB, free: 1000 * MB })
+    for x in [("X:\\Users\\me\\Documents", 80u64), ("X:\\Projects", 10), ("X:\\Users\\me\\Windows", 5), ("X:\\Users\\me", 1), ("X:\\", 6)] { if piece(r, x.0) is .Some(p) { assert p.part == .Yours && p.size == x.1 * MB } else { assert false } }
+    for x in [("X:\\Windows", 200u64), ("X:\\Program Files", 90), ("X:\\Users\\me\\AppData", 13), ("X:\\Users\\me\\.vscode", 9), ("X:\\Users\\Default", 2)] { if piece(r, x.0) is .Some(p) { assert p.part == .System && p.size == x.1 * MB } else { assert false } }
+    assert piece(r, "X:\\Users\\me\\Downloads") is .None          // all of it is in steps
+}
+test "the parts add up to the drive, whatever Windows says about its free space" {
+    let known = mixed().nodes[0].size
+    // more used than found, exactly as much, less (files went during the scan), none and all free, and a wrong answer
+    for (whole, free) in [(100_000 * MB, 5_000 * MB), (2000 * MB, 1000 * MB), (known + 7 * MB, 7 * MB), (known, 20 * MB), (known, 0u64), (known, known), (known, known + MB), (0, 0)] { for extra in [0u64, 3 * MB] {
+        let d = Disk { letter: "X:", name: "", total: whole, free, table: extra, aside: extra }
+        if free > whole { d.free = whole }
+        let r = Report.new(mixed(), d)
+        d.free = free
+        for change in [0u64, 2 * MB] {
+            d.free += change
+            let pieces = r.pieces(d)
+            assert total(sums(pieces)) == whole
+            for n in 1..pieces.len() { assert pieces[n - 1].part.nth() <= pieces[n].part.nth() && pieces[n].size > 0 }
+        }
+    } }
+    let d = Disk { letter: "X:", name: "", total: 100_000 * MB, free: 5_000 * MB }
+    let r = Report.new(mixed(), d)
+    let s = sums(r.pieces(d))
+    assert s[0] == 39 * MB && s[4] == 5_000 * MB && s[2] == 102 * MB
+    assert s[1] == 15 * MB + 25 * MB + 60 * MB + 28 * MB + r.rest          // protected folders are a step to check
+    assert r.upto(.Safe) && r.upto(.Check) && !r.upto(.System) && !r.upto(.Free)
+}
+test "slices go round once, in order, and tiny ones can still be seen" {
+    let cases: Vec<Vec<u64>> = [[1, 1, 1, 1, 1], [0, 0, 0, 0, 7], [1, 1, 1, 1, 1_000_000_000_000], [0, 1, 0, 1_000_000, 1], [30, 0, 70, 0, 0], [0, 0, 0, 0, 0]]
+    for s in cases {
+        let t = slices(s)
+        let at: f64 = 0.0
+        for n in 0..5 {
+            assert (t[n].0 - at).abs() < 0.000001 && t[n].1 >= t[n].0
+            at = t[n].1
+            if s[n] == 0 { assert t[n].1 == t[n].0 } else { assert t[n].1 - t[n].0 >= 0.0119 }
+        }
+        if total(s) > 0 { assert (at - 1.0).abs() < 0.000001 }
+    }
+    let t = slices([30, 0, 70, 0, 0])
+    assert (t[0].1 - 0.3).abs() < 0.000001
+}
+test "a point of the ring is in one slice, the hole and the outside in none" {
+    let t = slices([5u64, 20, 60, 14, 1])
+    for n in 0..5 { for k in 0..5 {
+        let c = Arc.new(100.0, 100.0, 90.0, 60.0, t[k].0, t[k].1, 0.0)
+        let mid = (t[n].0 + t[n].1) / 2.0 * 6.283185307179586
+        for far in [62.0f64, 75.0, 88.0] { assert (c.cover(100.0 + mid.sin() * far, 100.0 - mid.cos() * far) > 0.9) == (n == k) }
+        for far in [0.0f64, 50.0, 95.0] { assert c.cover(100.0 + mid.sin() * far, 100.0 - mid.cos() * far) == 0.0 }
+    } }
+    let whole = Arc.new(100.0, 100.0, 90.0, 60.0, 0.0, 1.0, 2.0)
+    assert whole.cover(100.0, 25.0) == 1.0 && whole.cover(175.0, 100.0) == 1.0          // no seam
+}
+fn bytes_of(things: Vec<Thing>) -> u64 { let n: u64 = 0; for i in things { n += i.size }; n }
+test "a slice shows only its own things, which add up to it, and each leads to its place" {
+    let a = App.new([Disk { letter: "X:", name: "Test", total: 2000 * MB, free: 1000 * MB }], Theme.new(true, 0xFF00FF00))
+    let d = a.drives[0].clone()
+    a.finished(0, .Some(Report.new(mixed(), d)))
+    let _ = a.draw()
+    assert a.tab == .Overview && a.part is .None
+    let r = a.reports[0].clone()
+    let .Some(now) = r else { assert false; return }
+    let size = sums(now.pieces(d))
+    let slices_: Vec<Spot> = []
+    for s in a.spots { if !(s.arc is .None) { slices_.push(s.clone()) } }
+    assert slices_.len() == 5
+    for s in slices_ {
+        let .Some(c) = s.arc else { continue }
+        let .Row { n } = s.act else { assert false; continue }
+        // somewhere in this slice
+        let hit = false
+        for x in s.at.x0.to_u64()..s.at.x1.to_u64() { for y in s.at.y0.to_u64()..s.at.y1.to_u64() { if !hit && c.cover(x.to_f64(), y.to_f64()) == 1.0 {
+            hit = true
+            a.scroll = 0.0
+            let _ = a.draw()
+            let _ = a.moved(x.to_f64(), y.to_f64())
+            let _ = a.down(x.to_f64(), y.to_f64())
+            let _ = a.up()
+        } } }
+        assert hit && a.part == .Some(part_at(n))
+        let things = a.things()
+        if n == 4 { assert things.is_empty() } else { assert bytes_of(things) == size[n] && !things.is_empty() }
+        for i in things { if i.care is .Some(k) { assert part_of(k) == part_at(n) } }
+        let _ = a.key(.Escape)
+        assert a.part is .None
+    }
+    let _ = click(mut a, .Row { n: 2 })                    // the legend does the same as the slice
+    assert a.part == .Some(.Yours) && a.things()[0].size == 80 * MB
+    let _ = click(mut a, .Row { n: 5 })
+    if a.reports[0] is .Some(q) { assert a.tab == .Folders && plain(q.tree.path(a.folder)) == "X:\\Users\\me\\Documents" }
+    let _ = click(mut a, .Tab { t: .Overview })
+    let _ = click(mut a, .Tab { t: .Overview })           // again: back to where to start
+    assert a.part is .None && a.things().len() == 3
+    a.h = 900.0
+    let first = a.things()[0].name.clone()
+    let _ = click(mut a, .Row { n: 5 })
+    let .Some(open) = a.open else { assert false; return }
+    assert a.tab == .Clear && plain(first) == now.steps[open].title && a.dialog.plan.size == 0 && !a.asking          // shown, not started
+}
+fn made(care: Care, size: u64) -> Step { Step { title: "", icon: 0, size, upto: false, care, what: "", safe: "", how: [], where_: [], open: [], open_text: "" } }
+test "where to start: safe things first, but not tiny ones, and never what Windows uses" {
+    assert best([made(.Careful, 900), made(.Check, 500), made(.Safe, 40), made(.Safe, 30), made(.Check, 20), made(.Safe, 5)]) == [2, 3, 1]
+    assert best([made(.Check, 5000), made(.Check, 4000), made(.Safe, 40)]) == [0, 1, 2]
+    let far = made(.Check, 90000)
+    far.guess = true
+    assert best([far.clone(), made(.Check, 50), made(.Safe, 40)]) == [2, 1, 0]          // a size that was only worked out hides nothing
+    assert best([made(.Careful, 900)]).is_empty() && best([]).is_empty()
+}
+test "after clearing, the parts still add up and the safe part is smaller" {
+    let a = App.new([Disk { letter: "X:", name: "Test", total: 2000 * MB, free: 1000 * MB }], Theme.new(true, 0xFF00FF00))
+    let d = a.drives[0].clone()
+    a.finished(0, .Some(Report.new(mixed(), d)))
+    let n: u64 = 0
+    if a.reports[0] is .Some(r) { for k in 0..r.steps.len() { if r.steps[k].title == "Crash dumps" { n = k } } }
+    let _ = a.begin(n)
+    a.cleared(Outcome { size: 20 * MB, files: 1, before: 1000 * MB, after: 1015 * MB })          // something else wrote 5 MB meanwhile
+    if a.reports[0] is .Some(r) {
+        let s = sums(r.pieces(a.drives[0]))
+        assert total(s) == 2000 * MB && s[0] == 19 * MB && s[4] == 1015 * MB
+    } else { assert false }
 }

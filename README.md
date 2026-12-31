@@ -3,7 +3,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/idam-dark.svg"><img src="docs/img/idam-light.svg" width="260" alt="The Idam logo"></picture>
 
 **The nano disk utility for Windows 11.** One tiny exe, no bloat. It shows what uses the space on a drive, and clears
-what is safe to clear. About 600 KB.
+what is safe to clear. About 630 KB.
 
 **Portable**: download the zip, unzip it anywhere, open `idam.exe`. Nothing to install, and it leaves no settings behind.
 
@@ -14,8 +14,9 @@ what is safe to clear. About 600 KB.
 
 *Idam* (ഇടം) is Malayalam for space. The [FAQ](docs/faq.html) tells more about the name and the logo.
 
-![The folders of a drive, biggest first](docs/img/light-folders.png)
+![The whole drive as a ring, split by what you can do about the space](docs/img/light-overview.png)
 
+- **Overview**: the whole drive in five parts: safe to clear, check first, your files, Windows and programs, free. Below, the best three things to start with. Click a part to see only what is in it.
 - **Folders**: biggest first. Click to go in, Backspace to go back. The icon on a row opens it in Explorer.
 - **Biggest files**
 - **Clear space**: steps sorted by size, with what it is, whether it is safe, and a button or, where there is none, why and how to do it yourself. "Up to" means that only part may come free.
@@ -64,6 +65,7 @@ What protects your files (`tidy/`):
 
 ## How it counts
 
+- The parts of the Overview add up to the drive's size: every byte is in one part. What belongs to Windows and programs goes by folder names and places (`core/parts.blood`).
 - Space taken on the disk, not file length: compressed and sparse files count what they really use.
 - Links and junctions are not followed. A file with several names (hard links) counts once, in the folder where it is met first.
 - "Folders that could not be read" is worked out: used space minus everything found.

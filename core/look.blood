@@ -3,26 +3,54 @@ namespace core
 
 /// Colours are 0xAARRGGBB; what lets the window's own background through has a low AA.
 /// The names in the second line are those of controls: a button, its states, its edge and the darker
-/// edge below; a card under the mouse and pressed; a dialog, its foot, and the shade behind it.
+/// edge below; a card under the mouse and pressed; a dialog, its foot, and the shade behind it. Those in
+/// the third are of the parts of a drive (parts.blood), and of the words on a badge.
 @derive(Copy) pub struct Theme {
-    text: u32, second: u32, third: u32, card: u32, edge: u32, over: u32, down: u32, track: u32, accent: u32, on_accent: u32, good: u32, warn: u32, bad: u32, solid: u32
+    text: u32, second: u32, third: u32, card: u32, edge: u32, over: u32, down: u32, track: u32, accent: u32, on_accent: u32, warn: u32, bad: u32, solid: u32
     fill: u32, fill_over: u32, fill_down: u32, line: u32, line_low: u32, card_over: u32, card_down: u32, sheet: u32, foot: u32, shade: u32, off: u32
+    safe: u32, check: u32, yours: u32, system: u32, free: u32, on_badge: u32
 }
 /// The colours of Windows 11's own controls. `accent`: Windows' accent colour in the shade meant for
 /// this theme.
 pub fn Theme.new(dark: bool, accent: u32) -> Theme {
-    if dark { Theme { text: 0xFFFFFFFF, second: 0xC5FFFFFF, third: 0x8BFFFFFF, card: 0x0DFFFFFF, edge: 0x19000000, over: 0x0FFFFFFF, down: 0x0AFFFFFF, track: 0x24FFFFFF, accent, on_accent: 0xFF000000, good: 0xFF6CCB5F, warn: 0xFFFCE100, bad: 0xFFFF99A4, solid: 0xFF202020
-        fill: 0x0FFFFFFF, fill_over: 0x15FFFFFF, fill_down: 0x08FFFFFF, line: 0x12FFFFFF, line_low: 0x06FFFFFF, card_over: 0x15FFFFFF, card_down: 0x08FFFFFF, sheet: 0xFF2B2B2B, foot: 0xFF202020, shade: 0x66000000, off: 0x5DFFFFFF } }
-    else { Theme { text: 0xE4000000, second: 0x9E000000, third: 0x82000000, card: 0xB3FFFFFF, edge: 0x0F000000, over: 0x09000000, down: 0x06000000, track: 0x1C000000, accent, on_accent: 0xFFFFFFFF, good: 0xFF0F7B0F, warn: 0xFF8A5100, bad: 0xFFC42B1C, solid: 0xFFF3F3F3
-        fill: 0xB3FFFFFF, fill_over: 0x80F9F9F9, fill_down: 0x4DF9F9F9, line: 0x0F000000, line_low: 0x29000000, card_over: 0x80F9F9F9, card_down: 0x4DF9F9F9, sheet: 0xFFFFFFFF, foot: 0xFFF3F3F3, shade: 0x4D000000, off: 0x5C000000 } }
+    if dark { Theme { text: 0xFFFFFFFF, second: 0xC5FFFFFF, third: 0x8BFFFFFF, card: 0x0DFFFFFF, edge: 0x19000000, over: 0x0FFFFFFF, down: 0x0AFFFFFF, track: 0x24FFFFFF, accent, on_accent: 0xFF000000, warn: 0xFFFCE100, bad: 0xFFFF99A4, solid: 0xFF202020
+        fill: 0x0FFFFFFF, fill_over: 0x15FFFFFF, fill_down: 0x08FFFFFF, line: 0x12FFFFFF, line_low: 0x06FFFFFF, card_over: 0x15FFFFFF, card_down: 0x08FFFFFF, sheet: 0xFF2B2B2B, foot: 0xFF202020, shade: 0x66000000, off: 0x5DFFFFFF
+        safe: 0xFF00A892, check: 0xFFF07000, yours: 0xFF4F7CFF, system: 0xFF8E8E8E, free: 0x2EFFFFFF, on_badge: 0xFF000000 } }
+    else { Theme { text: 0xE4000000, second: 0x9E000000, third: 0x82000000, card: 0xB3FFFFFF, edge: 0x0F000000, over: 0x09000000, down: 0x06000000, track: 0x1C000000, accent, on_accent: 0xFFFFFFFF, warn: 0xFF8A5100, bad: 0xFFC42B1C, solid: 0xFFF3F3F3
+        fill: 0xB3FFFFFF, fill_over: 0x80F9F9F9, fill_down: 0x4DF9F9F9, line: 0x0F000000, line_low: 0x29000000, card_over: 0x80F9F9F9, card_down: 0x4DF9F9F9, sheet: 0xFFFFFFFF, foot: 0xFFF3F3F3, shade: 0x4D000000, off: 0x5C000000
+        safe: 0xFF00A892, check: 0xFFF07000, yours: 0xFF4F7CFF, system: 0xFF8A8A8A, free: 0x1F000000, on_badge: 0xFF000000 } }
 }
+pub fn Theme.part(t: Theme, p: Part) -> u32 { match p { .Safe => t.safe, .Check => t.check, .Yours => t.yours, .System => t.system, .Free => t.free } }
 fn faint(c: u32, a: u32) -> u32 { c & 0xFFFFFF | a << 24 }
 
 @derive(Copy) pub struct Box { x0: f64, y0: f64, x1: f64, y1: f64 }
 fn Box.has(b: Box, x: f64, y: f64) -> bool { x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1 }
+/// A slice of a ring: centre, outer radius, radius of the hole, and for each straight side the direction
+/// that points along the ring there. `wide`: more than half of the ring. `whole`: all of it, without sides.
+@derive(Copy) pub struct Arc { x: f64, y: f64, r: f64, hole: f64, ax: f64, ay: f64, bx: f64, by: f64, wide: bool, whole: bool, gap: f64 }
+/// `from`, `to`: in turns from the top, clockwise. `gap`: the space between neighbours.
+pub fn Arc.new(x: f64, y: f64, r: f64, hole: f64, from: f64, to: f64, gap: f64) -> Arc {
+    let turn: f64 = 6.283185307179586
+    Arc { x, y, r, hole, ax: (from * turn).cos(), ay: (from * turn).sin(), bx: (to * turn).cos(), by: (to * turn).sin(), wide: to - from > 0.5, whole: to - from > 0.9999, gap }
+}
+/// How much of the pixel around a point is in the slice, 0 to 1.
+pub fn Arc.cover(c: Arc, x: f64, y: f64) -> f64 {
+    let dx = x - c.x
+    let dy = y - c.y
+    let d = (dx * dx + dy * dy).sqrt()
+    let deep = (if c.r - d < d - c.hole { c.r - d } else { d - c.hole }) + 0.5
+    if deep <= 0.0 { return 0.0 }
+    if !c.whole {
+        let a = dx * c.ax + dy * c.ay          // how far past the first side, and short of the last
+        let b = 0.0 - dx * c.bx - dy * c.by
+        let side = (if (a < b) != c.wide { a } else { b }) - c.gap / 2.0 + 0.5
+        if side < deep { deep = side }
+    }
+    if deep <= 0.0 { 0.0 } else if deep > 1.0 { 1.0 } else { deep }
+}
 /// `r`: corner radius. `line`: 0 for a filled shape, else the width of its outline. Seen only between
-/// `top` and `end`.
-@derive(Copy) pub struct Shape { at: Box, r: f64, line: f64, ink: u32, top: f64, end: f64 }
+/// `top` and `end`. `arc`: a slice of a ring instead, somewhere in the box.
+@derive(Copy) pub struct Shape { at: Box, r: f64, line: f64, ink: u32, top: f64, end: f64, arc: Option<Arc> = .None }
 @derive(Copy, Eq) pub enum Face { Small, Body, Strong, Title, Big, Icon, Sign, Tiny }
 /// Text size of each face, in points of 1/96 inch.
 pub fn Face.size(f: Face) -> f64 { match f { .Small => 12.0, .Body => 14.0, .Strong => 14.0, .Title => 20.0, .Big => 28.0, .Icon => 16.0, .Sign => 20.0, .Tiny => 11.0 } }

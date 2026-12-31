@@ -3,6 +3,17 @@
 The version here, in `core/about.blood` (About) and in `win/package.blood` (the exe's file properties) is the same;
 `tools/test-about.ps1` checks the last two.
 
+## 0.5.0 - 2026-12-31
+
+- Overview, the first view after a scan: a ring that splits the whole drive into safe to clear, check first, your files,
+  Windows and programs, and free, with the name and size of each. In its middle: how much is safe to clear.
+- Below the ring, "Start here": the best three things to clear. Pressing one shows it in Clear space.
+- Pressing a slice, or its line beside the ring, shows only what is in that part. Pressing a line goes to that folder or step.
+- Colours of their own for the parts, and solid Safe and Check first labels with black text, in light and dark. Buttons,
+  tabs and bars keep Windows' accent colour.
+- A single file with a step of its own, such as a virtual disk in Downloads, no longer counts in the folder's step as well.
+- Fixed: Scan again now also asks Windows for the free space, which stayed as it was when the app was opened.
+
 ## 0.4.0 - 2026-12-30
 
 - A logo and an icon of its own: the Malayalam ഇ with an English i inside.

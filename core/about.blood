@@ -3,7 +3,7 @@
 namespace core
 
 pub const NAME: str = "Idam"
-pub const VERSION: str = "0.4.0"
+pub const VERSION: str = "0.5.0"
 pub const MAKER: str = "TITUSLabs"
 pub const COPYRIGHT: str = "Copyright (c) 2026 TITUSLabs"
 /// The home page; About opens it, and nothing else on the web. tools/address.js changes it here, in the README and in docs/.
