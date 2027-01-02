@@ -349,6 +349,7 @@ static BOOL following;                                 // the list follows the v
     s.orientation = NSUserInterfaceLayoutOrientationVertical;
     s.alignment = NSLayoutAttributeLeading;
     s.edgeInsets = NSEdgeInsetsMake(16, 16, 16, 16);
+    [s.widthAnchor constraintEqualToConstant:340 + 2 * 16].active = YES;      // or the margins are given up
     for (NSUInteger i = 1; i < 5; i += 2) [s setCustomSpacing:14 afterView:all[i]];
     [self.pop close];
     self.pop = [NSPopover new];
