@@ -2,7 +2,7 @@
 //   node tools/address.js OWNER/REPO [HOME PAGE]      sets them; the home page is GitHub Pages' own unless given
 //   node tools/address.js                             shows them; ends with 1 while they are placeholders
 const fs = require('fs'), path = require('path'), at = p => path.join(__dirname, '..', p);
-const files = ['core/about.blood', 'README.md', 'docs/index.html', 'docs/guide.html', 'docs/faq.html', 'docs/mac.html'], read = f => fs.readFileSync(at(f), 'utf8');
+const files = ['core/about.blood', 'README.md', 'docs/index.html', 'docs/guide.html', 'docs/faq.html', 'docs/mac.html', 'docs/android.html'], read = f => fs.readFileSync(at(f), 'utf8');
 const home = read('core/about.blood').match(/HOME: str = "([^"]+)"/)[1], repo = read('docs/index.html').match(/<a href="([^"]+)">Source<\/a>/)[1];
 const [to, page] = process.argv.slice(2);
 if (!to) { console.log(`repository ${repo}\nhome page  ${home}`); const open = /example\.com/.test(home + repo); if (open) console.log('These are placeholders: node tools/address.js OWNER/REPO'); process.exit(open ? 1 : 0); }
