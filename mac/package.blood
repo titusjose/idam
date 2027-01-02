@@ -1,0 +1,10 @@
+/// Idam for the Mac, a trial: reads a disk, and says what the window shows. Can only read; the one thing that moves
+/// files is `trash` in shell.m, after a question. NOTES.md tells how the parts fit.
+Package {
+    name: "mac"
+    version: "0.1.0"
+    entry: "mac.main"
+    caps: []
+    deps: [Dep { name: "core", caps: [] }]
+    ffi: Ffi { symbols: ["open", "close", "getattrlistbulk", "idam_*"] }
+}

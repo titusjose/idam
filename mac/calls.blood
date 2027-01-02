@@ -1,0 +1,48 @@
+/// The functions that shell.m calls. What lies behind a handle is used by one thread at a time: the one that reads
+/// until `idam_done`, then the window's.
+namespace mac.main
+
+struct All { scan: mac.Scan, page: mac.Page }
+@export("idam_open") pub fn open(root: [u8]) -> u64 { std.hot.box_new_shared(All { scan: mac.Scan.new(core.wide(std.text.from_utf8_lossy(root)), 1048576, 100), page: mac.Page { sums: [], files: [] } }) }
+@export("idam_close") pub fn close(h: u64) { std.hot.box_drop<All>(h) }
+/// Reads on for `ms`; 1 while there is more.
+@export("idam_read") pub fn read(h: u64, ms: u64, mut files: u64, mut bytes: u64, mut closed: u64) -> i32 needs { mac.Sys } {
+    let a = std.hot.box_take<All>(h)
+    let more = a.scan.read(ms * 1_000_000)
+    files = a.scan.tally.files
+    bytes = a.scan.tally.bytes
+    closed = a.scan.tally.skipped_count
+    std.hot.box_put(h, move a)
+    if more { 1 } else { 0 }
+}
+/// The scan is over; the disk has `total` bytes, `free` of them free.
+@export("idam_done") pub fn done(h: u64, total: u64, free: u64) {
+    let a = std.hot.box_take<All>(h)
+    let All { scan, .. } = move a
+    let mac.Scan { tally, .. } = move scan
+    std.hot.box_put(h, All { page: mac.page(tally.tree(), total, free), scan: mac.Scan.new([], 0, 0) })
+}
+/// Bytes of part `n`, and where its slice starts and ends, in turns from the top, clockwise.
+@export("idam_part") pub fn part(h: u64, n: u64, mut from: f64, mut to: f64) -> u64 {
+    let (size, a, b) = std.hot.with_box<All, (u64, f64, f64)>(h) { a => if n < a.page.sums.len() { let s = core.slices(a.page.sums)[n]; (a.page.sums[n], s.0, s.1) } else { (0u64, 0.0, 0.0) } }
+    from = a
+    to = b
+    size
+}
+/// Colours as 0xAARRGGBB: of part `n`, and of a block of the logo.
+@export("idam_ink") pub fn ink(n: u64, dark: i32) -> u32 { core.Theme.new(dark != 0, 0).part(core.part_at(n)) }
+@export("idam_logo_ink") pub fn logo_ink(block: u32, dark: i32) -> u32 { mac.logo_ink(block.to_u8(), dark != 0) }
+
+/// The functions below write text and return its length, 0 when there is none or no room for it.
+fn put(mut to: [u8], text: str) -> u64 { let b: [u8] = text; if b.len() > to.len() { return 0 }; for i in 0..b.len() { to[i] = b[i] }; b.len() }
+@export("idam_part_text") pub fn part_text(n: u64, about: i32, mut to: [u8]) -> u64 { let p = core.part_at(n); put(mut to, if about != 0 { mac.about(p) } else { mac.name(p) }) }
+@export("idam_logo") pub fn logo(row: u64, mut to: [u8]) -> u64 { let l = core.logo(); if row < l.len() { put(mut to, l[row]) } else { 0 } }
+/// The path of file `n` of the list, the biggest first, and its bytes on disk.
+@export("idam_file") pub fn file(h: u64, n: u64, mut size: u64, mut to: [u8]) -> u64 {
+    let (path, s) = std.hot.with_box<All, (str, u64)>(h) { a => if n < a.page.files.len() { (core.plain(a.page.files[n].path), a.page.files[n].size) } else { ("", 0u64) } }
+    size = s
+    put(mut to, path)
+}
+@export("idam_files") pub fn files(h: u64) -> u64 { std.hot.with_box<All, u64>(h) { a => a.page.files.len() } }
+/// File `n` went to the Trash.
+@export("idam_gone") pub fn gone(h: u64, n: u64) { std.hot.with_box_mut<All, ()>(h) { mut a => a.page.gone(n) } }

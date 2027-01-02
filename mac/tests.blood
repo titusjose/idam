@@ -1,0 +1,118 @@
+namespace mac
+
+/// An entry as macOS packs it. `kind` 1 file, 2 folder, 5 link; files carry their number of names and their size.
+fn packed(name: str, kind: u32, id: u64, mount: bool, names: u32, size: u64, why: u32) -> Vec<u8> {
+    let b: Vec<u8> = []
+    let file = kind == 1
+    let common: u32 = 0x8200_0009 | (if why != 0 { 0x2000_0000u32 } else { 0 })
+    for v in [0u32, common, 0, if kind == 2 { 4 } else { 0 }, if file { 5 } else { 0 }, 0] { put4(mut b, v) }
+    if why != 0 { put4(mut b, why) }
+    let text: Vec<u8> = std.bytes.of_str(name)
+    let after: u32 = 8 + 4 + 8 + (if file { 12 } else if kind == 2 { 4 } else { 0 })
+    put4(mut b, after)
+    put4(mut b, text.len().to_u32() + 1)
+    put4(mut b, kind)
+    put4(mut b, (id & 0xFFFF_FFFF).to_u32())
+    put4(mut b, (id >> 32).to_u32())
+    if kind == 2 { put4(mut b, if mount { 1 } else { 0 }) }
+    if file { put4(mut b, names); put4(mut b, (size & 0xFFFF_FFFF).to_u32()); put4(mut b, (size >> 32).to_u32()) }
+    b.append_copy(text)
+    b.push(0)
+    while b.len() % 8 != 0 { b.push(0) }
+    let n = b.len().to_u32()
+    for i in 0..4u32 { b[i.to_u64()] = (n >> i * 8 & 255).to_u8() }
+    b
+}
+fn put4(mut b: Vec<u8>, v: u32) { for i in 0..4u32 { b.push((v >> i * 8 & 255).to_u8()) } }
+fn text(v: Vec<u16>) -> str { core.plain(v) }
+/// Runs a scan over made-up folders: path below the disk, folders in it, files in it with their sizes.
+fn pretend(all: Vec<(str, Vec<str>, Vec<(str, u64)>)>, keep: u64) -> core.Tree {
+    let s = Scan.new(core.wide("/disk"), 0, keep)
+    let skip: Vec<u16> = []
+    let id: u64 = 100
+    while s.tally.next(mut skip) is .Some(n) {
+        let path = path_of(s.tally.nodes, n)
+        let offer = place_of(s.tally.nodes, n).offer
+        s.found.reset()
+        for f in all {
+            if text(path) != "/disk${f.0}" { continue }
+            for d in f.1 { id += 1; assert entry(packed(d, 2, id, false, 1, 0, 0), 0, mut s.e) > 0; s.take(path, offer) }
+            for x in f.2 { id += 1; assert entry(packed(x.0, 1, id, false, 1, x.1, 0), 0, mut s.e) > 0; s.take(path, offer) }
+        }
+        s.tally.add(n, path, mut s.found)
+    }
+    let Scan { tally, .. } = move s
+    tally.tree()
+}
+fn a_disk() -> core.Tree {
+    pretend([("", ["Users", "Applications", "private"], []), ("/Applications", ["Big.app"], []), ("/Applications/Big.app", [], [("code", 700)]), ("/private", [], [("swap", 50)]),
+        ("/Users", ["me", "Shared"], []), ("/Users/Shared", [], [("all.bin", 11)]),
+        ("/Users/me", ["Library", "Downloads", "Documents", ".Trash", ".cache", ".ssh", "Pictures"], [("note.txt", 5), (".hidden", 900)]),
+        ("/Users/me/Library", ["Caches", "Mail", "Mobile Documents"], []), ("/Users/me/Library/Caches", [], [("c", 100)]), ("/Users/me/Library/Mail", [], [("m", 60)]), ("/Users/me/Library/Mobile Documents", [], [("cloud", 30)]),
+        ("/Users/me/Downloads", [], [("setup.dmg", 400)]), ("/Users/me/.Trash", [], [("old", 20)]), ("/Users/me/.cache", [], [("x", 7)]), ("/Users/me/.ssh", [], [("k", 3)]),
+        ("/Users/me/Documents", ["work", "Talk.key"], [("film.mov", 800)]), ("/Users/me/Documents/work", [".git"], [("plan.pdf", 90)]), ("/Users/me/Documents/work/.git", [], [("pack", 500)]), ("/Users/me/Documents/Talk.key", [], [("Data", 300)]),
+        ("/Users/me/Pictures", ["Photos Library.photoslibrary"], []), ("/Users/me/Pictures/Photos Library.photoslibrary", ["originals"], []), ("/Users/me/Pictures/Photos Library.photoslibrary/originals", [], [("1.heic", 600)])], 100)
+}
+
+test "an entry is read as macOS packs it" {
+    let b = packed("Füße.mov", 1, 0x1_0000_0002, false, 3, 0x2_0000_1000, 0)
+    b.append_copy(packed("Photos", 2, 9, true, 1, 0, 0))
+    b.append_copy(packed("lock", 1, 0, false, 1, 0, 13))
+    let e = Entry {}
+    let at = entry(b, 0, mut e)
+    assert std.text.from_utf8_lossy(e.name) == "Füße.mov" && e.kind == 1 && e.id == 0x1_0000_0002 && e.names == 3 && e.size == 0x2_0000_1000 && !e.mount
+    at = entry(b, at, mut e)
+    assert std.text.from_utf8_lossy(e.name) == "Photos" && e.kind == 2 && e.mount && e.size == 0
+    at = entry(b, at, mut e)
+    assert e.why == 13 && at == b.len()
+}
+test "entries that make no sense end the folder" {
+    let b = packed("name", 1, 7, false, 1, 4096, 0)
+    let e = Entry {}
+    for n in 0..b.len() { assert entry(b[0..n], 0, mut e) == 0 }
+    for bad in [0u8, 23, 255] { let c = b.clone(); c[0] = bad; assert entry(c, 0, mut e) == 0 }
+    let far = b.clone()
+    far[24] = 250                 // the name lies outside
+    assert entry(far, 0, mut e) == 0
+    assert entry(b, b.len(), mut e) == 0
+}
+test "a file with several names counts once, other disks and links not at all" {
+    let s = Scan.new(core.wide("/disk"), 0, 10)
+    let path = core.wide("/disk")
+    for b in [packed("a", 1, 5, false, 2, 100, 0), packed("b", 1, 5, false, 2, 100, 0), packed("usb", 2, 6, true, 1, 0, 0), packed("link", 5, 7, false, 1, 0, 0), packed("gone", 1, 8, false, 1, 0, 2)] { assert entry(b, 0, mut s.e) > 0; s.take(path, true) }
+    assert s.found.size == 100 && s.found.files == 1 && s.found.again == 1 && s.found.links == 2 && s.found.ends.is_empty() && s.found.why == 0
+    assert entry(packed("closed", 2, 9, false, 1, 0, 1), 0, mut s.e) > 0
+    s.take(path, true)
+    assert s.found.why == 1
+}
+test "the parts add up to the disk, whatever the scan found" {
+    for (total, free) in [(10_000u64, 2_000u64), (5_000, 0), (1_000, 400), (100, 500), (0, 0)] {
+        let p = page(a_disk(), total, free)
+        let all: u64 = 0
+        for s in p.sums { all += s }
+        assert all == total
+    }
+    let p = page(a_disk(), 10_000, 2_000)
+    assert p.sums[0] == 107 && p.sums[1] == 420                     // caches; downloads and the Trash
+    assert p.sums[2] == 3236 && p.sums[3] == 4_237                  // one's own; and all the rest that is used
+    assert p.sums[4] == 2_000
+}
+test "only one's own files are offered, none in hidden folders, packages or the Library" {
+    let p = page(a_disk(), 10_000, 2_000)
+    let names = std.text.join(p.files.map { f => text(f.path) }, " ")
+    assert names == "/disk/Users/me/Documents/film.mov /disk/Users/me/Downloads/setup.dmg /disk/Users/me/Documents/work/plan.pdf /disk/Users/Shared/all.bin /disk/Users/me/note.txt"
+}
+test "what went to the Trash is counted there, and the sums stay whole" {
+    let p = page(a_disk(), 10_000, 2_000)
+    let before = p.sums.clone()
+    p.gone(0)
+    assert p.sums[2] == before[2] - 800 && p.sums[1] == before[1] + 800 && p.files.len() == 4
+    p.gone(0)                      // setup.dmg, in Downloads
+    assert p.sums[1] == before[1] + 800 && p.sums[2] == before[2] - 800 && p.files.len() == 3
+    p.gone(99)
+    assert p.files.len() == 3
+}
+test "words for the Mac, and the logo's colours" {
+    for i in 0..5u64 { assert !std.text.contains(name(core.part_at(i)), "Windows") && !std.text.contains(about(core.part_at(i)), "Windows") }
+    assert logo_ink(77, false) == 0xFF1F6BFF && logo_ink(69, true) == 0xFFFFFFFF && logo_ink(46, true) == 0
+}

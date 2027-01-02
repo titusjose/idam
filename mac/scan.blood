@@ -1,0 +1,130 @@
+/// Reading folders with getattrlistbulk, which hands over the names and sizes of many files at once.
+/// Nothing here can write: folders are opened for reading only, and files are not opened at all.
+namespace mac
+
+pub shareable extern service Sys {
+    fn open(@ptr path: [u8], flags: i32) -> i32 fails { std.os.Errno } = "open"
+    fn close(fd: i32) -> i32 = "close"
+    fn list(fd: i32, @ptr what: [u32], mut to: [u8], options: u64) -> i32 fails { std.os.Errno } = "getattrlistbulk"
+}
+const FOLDER: i32 = 0x0110_0100         // O_RDONLY, O_DIRECTORY, O_NOFOLLOW, O_CLOEXEC
+/// What is asked for, as struct attrlist: which were returned, error, name, type, file number; whether a folder is a
+/// mount point; number of names and bytes on disk of a file.
+fn asked() -> Vec<u32> { [5, 0xA200_0009, 0, 4, 5, 0] }
+
+/// One thing in a folder. `kind`: 1 a file, 2 a folder, 5 a link. `mount`: another disk begins here.
+pub struct Entry { name: Vec<u8> = [], kind: u32 = 0, id: u64 = 0, mount: bool = false, names: u32 = 1, size: u64 = 0, why: u32 = 0 }
+/// Reads the entry that starts at `at`; returns where the next one starts, 0 when it makes no sense.
+/// Values lie one after another, in the order of their bits, and only those that were returned.
+pub fn entry(b: [u8], at: u64, mut e: Entry) -> u64 {
+    if b.len() < at + 24 { return 0 }
+    let long = std.bytes.load_u32_le(b, at).to_u64()
+    if long < 24 || long > b.len() - at { return 0 }
+    let end = at + long
+    let common = std.bytes.load_u32_le(b, at + 4)
+    let dir = std.bytes.load_u32_le(b, at + 12)
+    let file = std.bytes.load_u32_le(b, at + 16)
+    e.name.clear()
+    e.kind = 0
+    e.id = 0
+    e.mount = false
+    e.names = 1
+    e.size = 0
+    e.why = 0
+    let k = at + 24
+    let need: u64 = 0
+    for (set, bit, n) in [(common, 0x2000_0000u32, 4u64), (common, 1, 8), (common, 8, 4), (common, 0x0200_0000, 8), (dir, 4, 4), (file, 1, 4), (file, 4, 8)] { if set & bit != 0 { need += n } }
+    if k + need > end { return 0 }
+    if common & 0x2000_0000 != 0 { e.why = std.bytes.load_u32_le(b, k); k += 4 }
+    if common & 1 != 0 {
+        let from = k + std.bytes.load_u32_le(b, k).to_u64()
+        let n = std.bytes.load_u32_le(b, k + 4).to_u64()         // with its closing 0
+        if n == 0 || from > end || n > end - from { return 0 }
+        for i in from..from + n - 1 { e.name.push(b[i]) }
+        k += 8
+    }
+    if common & 8 != 0 { e.kind = std.bytes.load_u32_le(b, k); k += 4 }
+    if common & 0x0200_0000 != 0 { e.id = std.bytes.load_u64_le(b, k); k += 8 }
+    if dir & 4 != 0 { e.mount = std.bytes.load_u32_le(b, k) != 0; k += 4 }
+    if file & 1 != 0 { e.names = std.bytes.load_u32_le(b, k); k += 4 }
+    if file & 4 != 0 { e.size = std.bytes.load_u64_le(b, k) }
+    end
+}
+
+/// core joins names with Windows' backslash, a plain letter here, so paths are joined anew.
+pub fn path_of(nodes: Vec<core.Node>, id: u32) -> Vec<u16> {
+    let out: Vec<u16> = []
+    for n in line_of(nodes, id) { if !out.is_empty() && out[out.len() - 1] != 47 { out.push(47) }; out.append_copy(nodes[n.to_u64()].name) }
+    out
+}
+/// A folder and all above it, the top first.
+fn line_of(nodes: Vec<core.Node>, id: u32) -> Vec<u32> {
+    let up: Vec<u32> = []
+    let at = id
+    while at != core.NONE { up.push(at); at = nodes[at.to_u64()].up }
+    let out: Vec<u32> = []
+    let k = up.len()
+    while k > 0 { k -= 1; out.push(up[k]) }
+    out
+}
+
+/// `seen`: files with several names that were counted already.
+pub struct Scan { tally: core.Tally, found: core.Found = core.Found {}, e: Entry = Entry {}, buf: Vec<u8>, seen: Set<u64> }
+/// `floor`: smaller folders are folded into their parents. `keep`: how many of the biggest files are listed.
+pub fn Scan.new(move root: Vec<u16>, floor: u64, keep: u64) -> Scan { Scan { tally: core.Tally.new(root, floor, keep), buf: Vec.filled(65536, 0u8), seen: Set.new<u64>() } }
+/// Reads folders for about `ns`; true while there is more to read.
+pub fn Scan.read(mut s: Scan, ns: u64) -> bool needs { Sys } {
+    let from = std.perf.now_ns()
+    let skip: Vec<u16> = []
+    while s.tally.next(mut skip) is .Some(id) {
+        let path = path_of(s.tally.nodes, id)
+        let offer = place_of(s.tally.nodes, id).offer
+        s.found.reset()
+        s.folder(path, offer)
+        s.tally.add(id, path, mut s.found)
+        if std.perf.now_ns() - from >= ns { return true }
+    }
+    false
+}
+/// One folder. `offer`: its files may be listed for the Trash.
+fn Scan.folder(mut s: Scan, path: Vec<u16>, offer: bool) needs { Sys } {
+    let text: str = core.plain(path)
+    let name: Vec<u8> = std.bytes.of_str(text)
+    name.push(0)
+    let fd = Sys.open(name, FOLDER) catch { e => { s.closed(e.code); return } }
+    let what = asked()
+    while true {
+        let n = Sys.list(fd, what, mut s.buf, 0) catch { e => { s.closed(e.code); 0i32 } }
+        if n <= 0 { break }
+        let at: u64 = 0
+        for _ in 0..n {
+            at = entry(s.buf, at, mut s.e)
+            if at == 0 { s.found.why = 5; break }
+            s.take(path, offer)
+        }
+    }
+    let _ = Sys.close(fd)
+}
+/// Gone meanwhile (2), or only in iCloud (11): nothing of it is on the disk.
+fn Scan.closed(mut s: Scan, why: i32) { if why != 2 && why != 11 { s.found.why = why.to_u32() } }
+/// Adds up what `entry` has read.
+pub fn Scan.take(mut s: Scan, path: Vec<u16>, offer: bool) {
+    if s.e.why == 0 && s.e.name.is_empty() { s.e.why = 5 }
+    if s.e.why != 0 { s.closed(s.e.why.to_i32()); return }
+    if s.e.kind == 2 {
+        if s.e.mount { s.found.links += 1; return }
+        s.found.text.append_copy(core.wide(std.text.from_utf8_lossy(s.e.name)))
+        s.found.ends.push(s.found.text.len().to_u32())
+        return
+    }
+    if s.e.kind != 1 { s.found.links += 1; return }
+    if s.e.names > 1 && !s.seen.insert(s.e.id) { s.found.again += 1; return }
+    s.found.files += 1
+    s.found.size += s.e.size
+    if offer && s.e.size >= s.tally.bar() && s.e.name[0] != 46 {
+        let p = path.clone()
+        p.push(47)
+        p.append_copy(core.wide(std.text.from_utf8_lossy(s.e.name)))
+        s.found.big.push(core.Big { size: s.e.size, path: p })
+    }
+}

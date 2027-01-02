@@ -1,0 +1,125 @@
+// Presses the buttons of the real window in a made-up disk, looks at the files, and takes pictures. Only for tests:
+// this is the app's own source with a hand on it; the app is built without it.   drive --practice DISK --out FOLDER [--time]
+#define main idam_main
+#include "shell.m"
+#undef main
+#include <mach/mach.h>
+
+static int bad;
+static NSString *out;
+static Idam *me(void) { return (Idam *)NSApp.delegate; }
+static void on(void (^f)(void)) { dispatch_sync(dispatch_get_main_queue(), f); usleep(500000); }
+static void check(BOOL ok, NSString *what) { printf("%s %s\n", ok ? "ok    " : "WRONG ", what.UTF8String); fflush(stdout); if (!ok) bad++; }
+static double memory(void) { task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n); return i.phys_footprint / 1e6; }
+static double peak(void) { task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n); return i.ledger_phys_footprint_peak / 1e6; }
+static BOOL there(NSString *p) { return [NSFileManager.defaultManager fileExistsAtPath:p]; }
+/// Two pictures of the window: of the screen, and as the window draws itself, should the screen be closed to us.
+static void shot(NSString *name) {
+    __block NSRect f;
+    on(^{
+        f = me().window.frame;
+        NSView *v = me().window.contentView.superview;
+        NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+        [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[out stringByAppendingFormat:@"/drawn-%@.png", name] atomically:YES];
+        f.origin.y = NSMaxY(NSScreen.screens[0].frame) - NSMaxY(f);
+    });
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
+    t.arguments = @[@"-x", @"-R", [NSString stringWithFormat:@"%.0f,%.0f,%.0f,%.0f", f.origin.x, f.origin.y, f.size.width, f.size.height], [out stringByAppendingFormat:@"/screen-%@.png", name]];
+    if ([t launchAndReturnError:nil]) [t waitUntilExit];
+}
+static NSButton *button(NSView *v, NSString *title) {
+    if ([v isKindOfClass:NSButton.class] && [((NSButton *)v).title isEqual:title]) return (NSButton *)v;
+    for (NSView *k in v.subviews) { NSButton *b = button(k, title); if (b) return b; }
+    return nil;
+}
+static BOOL press(NSString *title) {                       // in the sheet
+    __block BOOL found = NO;
+    on(^{ NSButton *b = button(me().window.attachedSheet.contentView, title); found = b != nil; [b performClick:nil]; });
+    usleep(500000);
+    return found;
+}
+static void tick(NSInteger row) { on(^{ [me().table scrollRowToVisible:row]; [(NSButton *)[me().table viewAtColumn:0 row:row makeIfNecessary:YES] performClick:nil]; }); }
+static double scan(void) {
+    NSDate *from = [NSDate date];
+    dispatch_sync(dispatch_get_main_queue(), ^{ [me().scanButton performClick:nil]; });
+    __block BOOL over = NO;
+    while (!over && -from.timeIntervalSinceNow < 60) { usleep(2000); dispatch_sync(dispatch_get_main_queue(), ^{ over = ready; }); }
+    check(over, @"the scan ends");
+    return -from.timeIntervalSinceNow * 1000;
+}
+static uint64_t sums(void) { double a, b; uint64_t s = 0; for (uint64_t n = 0; n < 5; n++) s += idam_part(handle, n, &a, &b); return s; }
+
+static void drive(BOOL time_only) {
+    sleep(2);
+    on(^{});
+    if (time_only) {
+        for (int i = 0; i < 5; i++) printf("figure scan %.0f ms, %llu files\n", scan(), files);
+        printf("figure memory after five scans %.1f MB, highest %.1f MB\n", memory(), peak());
+        exit(bad != 0);
+    }
+    printf("figure memory when opened %.1f MB\n", memory());
+    __block BOOL dark = NO;
+    on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua]; });
+    check(files == 0 && !ready && !busy, @"nothing is read before Scan");
+    shot(@"light-opened");
+    printf("figure scan %.0f ms\n", scan());
+    printf("found %llu files %llu bytes %llu closed\n", files, bytes, closed);
+    check(sums() == total, @"the parts add up to the disk");
+    __block NSMutableArray<NSString *> *list = [NSMutableArray array];
+    on(^{ for (NSUInteger i = 0; i < idam_files(handle); i++) { uint64_t s; [list addObject:file_at(i, &s)]; } });
+    [[list componentsJoinedByString:@"\n"] writeToFile:[out stringByAppendingString:@"/list.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    check(list.count >= 5, @"files are listed");
+    if (list.count < 5) exit(1);
+    shot(@"light");
+    on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; });
+    on(^{ dark = [[me().ring.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua]; });
+    check(dark, @"the window follows dark mode");
+    shot(@"dark");
+
+    __block BOOL enabled = YES;
+    on(^{ enabled = me().trashButton.enabled; });
+    check(!enabled, @"no Trash button before something is ticked");
+    tick(0); tick(1);
+    on(^{ enabled = me().trashButton.enabled; });
+    check(enabled && me().ticked.count == 2, @"two files ticked");
+    on(^{ [me().trashButton performClick:nil]; });
+    shot(@"dark-confirm");
+    check(there(list[0]) && there(list[1]), @"nothing moves before the answer");
+    check(press(@"Cancel"), @"Cancel is there");
+    check(there(list[0]) && there(list[1]) && me().ticked.count == 2, @"Cancel moves nothing and keeps the ticks");
+    on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua]; });
+    on(^{ [me().trashButton performClick:nil]; });
+    shot(@"light-confirm");
+    check(press(@"Move to Trash"), @"Move to Trash is there");
+    sleep(2);
+    check(!there(list[0]) && !there(list[1]), @"the two files left their places");
+    for (NSUInteger i = 2; i < list.count; i++) if (!there(list[i])) check(NO, [@"untouched: " stringByAppendingString:list[i]]);
+    __block uint64_t now = 0;
+    on(^{ now = idam_files(handle); });
+    check(now == list.count - 2 && sums() == total, @"the list and the ring follow");
+    shot(@"light-moved");
+
+    // one that vanished meanwhile, and one that became a link, are left alone and named
+    [NSFileManager.defaultManager removeItemAtPath:list[2] error:nil];
+    [NSFileManager.defaultManager removeItemAtPath:list[3] error:nil];
+    [NSFileManager.defaultManager createSymbolicLinkAtPath:list[3] withDestinationPath:list[4] error:nil];
+    tick(0); tick(1);
+    on(^{ [me().trashButton performClick:nil]; });
+    press(@"Move to Trash");
+    sleep(1);
+    shot(@"light-stayed");
+    check([NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:list[3] error:nil] != nil && there(list[4]), @"a link in its place stays, and so does where it leads");
+    check(press(@"OK"), @"files that stay are named");
+    printf("figure memory at the end %.1f MB, highest %.1f MB\n", memory(), peak());
+    printf("%d wrong\n", bad);
+    exit(bad != 0);
+}
+int main(int argc, const char **argv) {
+    BOOL time_only = NO;
+    for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--out") && i + 1 < argc) out = @(argv[i + 1]); if (!strcmp(argv[i], "--time")) time_only = YES; }
+    if (!out || argc < 3 || strcmp(argv[1], "--practice")) { fprintf(stderr, "drive --practice DISK --out FOLDER [--time]\n"); return 2; }
+    [NSThread detachNewThreadWithBlock:^{ drive(time_only); }];
+    return idam_main(argc, argv);
+}
