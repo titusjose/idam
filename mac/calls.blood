@@ -46,8 +46,8 @@ fn put(mut to: [u8], text: str) -> u64 { let b: [u8] = text; if b.len() > to.len
 /// File `n` went to the Trash of `home`.
 @export("idam_gone") pub fn gone(h: u64, n: u64, home: [u8]) { let whose = std.text.from_utf8_lossy(home); std.hot.with_box_mut<All, ()>(h) { mut a => a.page.gone(n, whose) } }
 
-/// The lines of the other views: 1 the folder `id`, 2 how the sum is made up, 3 the part `id`. Returns how many; they stay until the next call.
-@export("idam_show") pub fn show(h: u64, view: u32, id: u32) -> u64 { std.hot.with_box_mut<All, u64>(h) { mut a => a.rows = match view { 1 => a.page.inside(id), 2 => a.page.missing(), _ => a.page.in_part(id.to_u64()) }; a.rows.len() } }
+/// The lines of the other views: 1 the folder `id`, 2 how the sum is made up, 3 the part `id`, 4 what can be cleared. Returns how many; they stay until the next call.
+@export("idam_show") pub fn show(h: u64, view: u32, id: u32) -> u64 { std.hot.with_box_mut<All, u64>(h) { mut a => a.rows = match view { 1 => a.page.inside(id), 2 => a.page.missing(), 4 => a.page.steps(), _ => a.page.in_part(id.to_u64()) }; a.rows.len() } }
 /// Line `n`: what it is (rows.blood), its folder, bytes and number of files.
 @export("idam_row") pub fn row(h: u64, n: u64, mut id: u32, mut size: u64, mut files: u64) -> u32 {
     let (kind, i, s, f) = std.hot.with_box<All, (u32, u32, u64, u64)>(h) { a => if n < a.rows.len() { let r = a.rows[n]; (r.kind, r.id, r.size, r.files) } else { (mac.SUM, 0u32, 0u64, 0u64) } }
@@ -58,6 +58,8 @@ fn put(mut to: [u8], text: str) -> u64 { let b: [u8] = text; if b.len() > to.len
 }
 /// Its name (0), a note (1), its path (2).
 @export("idam_row_text") pub fn row_text(h: u64, n: u64, what: u32, mut to: [u8]) -> u64 { put(mut to, std.hot.with_box<All, str>(h) { a => if n >= a.rows.len() { "" } else { match what { 0 => a.rows[n].name.clone(), 1 => a.rows[n].note.clone(), _ => a.page.path_of(a.rows[n]) } } }) }
+/// Advice `n`: the name of its picture (0), what it is (1), whether it is safe (2), what to do, a line each (3).
+@export("idam_advice") pub fn advice(n: u32, what: u32, mut to: [u8]) -> u64 { let all = mac.rules(); if n.to_u64() >= all.len() { return 0 }; let r = all[n.to_u64()]; put(mut to, match what { 0 => r.icon.clone(), 1 => r.what.clone(), 2 => r.safe.clone(), _ => std.text.join(r.how, "\n") }) }
 /// The folder that `id` is in, itself at the top; its name and bytes.
 @export("idam_folder") pub fn folder(h: u64, id: u32, mut size: u64, mut up: u32, mut to: [u8]) -> u64 {
     let (name, s, u) = std.hot.with_box<All, (str, u64, u32)>(h) { a => if id.to_u64() < a.page.tree.nodes.len() { let k = a.page.tree.nodes[id.to_u64()]; (core.plain(k.name), k.size, if id == 0 { 0u32 } else { k.up }) } else { ("", 0u64, 0u32) } }

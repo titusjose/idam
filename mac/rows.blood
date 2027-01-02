@@ -2,7 +2,7 @@
 namespace mac
 
 /// What a line is: a folder to go into, the files directly in a folder, its small folders together, what no folder
-/// explains, a line of the sum, a folder that stayed closed, a number of things.
+/// explains, a line of the sum, a folder that stayed closed, a number of things, advice (`id` its rule, `files` its part).
 pub const FOLDER_ROW: u32 = 0
 pub const LOOSE: u32 = 1
 pub const SMALL: u32 = 2
@@ -10,7 +10,8 @@ pub const REST: u32 = 3
 pub const SUM: u32 = 4
 pub const CLOSED: u32 = 5
 pub const NUMBER: u32 = 6
-/// `id`: the folder it is, or is in. `path`: only of a folder that stayed closed, which is not in the tree.
+pub const STEP: u32 = 7
+/// `id`: the folder it is, or is in. `path`: only of advice and of a folder that stayed closed, which is not in the tree.
 pub struct Row { kind: u32, id: u32 = 0, size: u64 = 0, files: u64 = 0, name: str, note: str = "", path: str = "" }
 /// The biggest first. A sort of the library's would make the app larger.
 fn put_row(mut all: Vec<Row>, move r: Row) {
@@ -52,7 +53,7 @@ pub fn Page.in_part(p: Page, n: u64) -> Vec<Row> {
             let up = k.up.to_u64()
             let starts = match p.places[up].at { .In { .. } => false, _ => true }
             caches[i] = starts && p.places[i].at == At.In { p: .Safe }
-            line[i] = if starts || caches[up] { i.to_u32() } else { line[up] }
+            line[i] = if starts || caches[up] || part(p.places[i].at) != part(p.places[up].at) { i.to_u32() } else { line[up] }
         }
         sum[line[i].to_u64()] += k.own + k.small
     }
@@ -90,7 +91,7 @@ pub fn Page.missing(p: Page) -> Vec<Row> {
     out
 }
 /// Path of a line, where it has one.
-pub fn Page.path_of(p: Page, r: Row) -> str { match r.kind { 0 | 1 => core.plain(path_of(p.tree.nodes, r.id)), 5 => r.path.clone(), _ => "" } }
+pub fn Page.path_of(p: Page, r: Row) -> str { match r.kind { 0 | 1 => core.plain(path_of(p.tree.nodes, r.id)), 5 | 7 => r.path.clone(), _ => "" } }
 
 /// The folders of a path below the disk, from the top, as far as the tree knows them.
 fn Page.walk(p: Page, names: Vec<str>) -> Vec<u32> {
@@ -106,9 +107,7 @@ fn Page.walk(p: Page, names: Vec<str>) -> Vec<u32> {
 }
 /// Takes a file out of its folder and puts it into the Trash of `home`, or of the home that it was in.
 fn Page.moved(mut p: Page, f: core.Big, home: str) {
-    let names = std.text.split(core.plain(f.path[p.root..f.path.len()]), "/").filter { n => !n.is_empty() }
-    if names.is_empty() { return }
-    let folders = names[0..names.len() - 1].to_vec()
+    let folders = p.folders_of(f)
     let from = p.walk(folders)
     let to = p.walk(std.text.split(home, "/").filter { n => !n.is_empty() })
     if to.len() != 3 { to = from.clone(); to.truncate(3) }
@@ -120,6 +119,8 @@ fn Page.moved(mut p: Page, f: core.Big, home: str) {
         trash = p.tree.nodes.len().to_u32()
         p.tree.nodes.push(core.Node { up: to[2], name: core.wide(".Trash"), left: 0 })
         p.places.push(into(p.places[to[2].to_u64()], core.wide(".Trash")))
+        p.rule.push(1)                                  // the first rule is the Trash
+        p.starts.push(true)
     }
     bin.push(trash)
     let size = f.size

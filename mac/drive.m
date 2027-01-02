@@ -71,7 +71,7 @@ static BOOL open_row(NSString *name) {
     on(^{ for (NSUInteger n = 0; n < lines && !found; n++) if ([row_text(n, 0) isEqual:name]) { found = YES; [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:n] byExtendingSelection:NO]; [me() enter:nil]; } });
     return found;
 }
-/// Presses the sidebar here, with the mouse's own messages.
+/// Presses the ring here, with the mouse's own messages.
 static void press_at(double x, double y) {
     on(^{
         NSPoint p = [me().ring convertPoint:NSMakePoint(x, y) toView:nil];
@@ -108,15 +108,39 @@ static void looks(NSString *when, BOOL pictures) {
         on(^{ last = row_text(lines - 1, 0); });
         expect([last isEqual:@"closed"], @"the closed folder is named");
         shot(@"light-sum");
-        press_at(150, me().ring.safeAreaInsets.top + 8 + 76 + 92 + 92 + 24 + 2 * 40 + 10);
-        expect(view == PART && at == 2, @"a press on \"Your files\" opens them");
+        on(^{ [me().parts selectRowIndexes:[NSIndexSet indexSetWithIndex:2] byExtendingSelection:NO]; });
+        expect(view == PART && at == 2, @"choosing \"Your files\" in the sidebar opens them");
         shot(@"light-part");
-        press_at(150, me().ring.safeAreaInsets.top + 8 + 76 + 92 + 92 + 24 + 2 * 40 + 10);
-        expect(view == FILES, @"once more leads back");
+        on(^{ [me().parts deselectAll:nil]; });
+        expect(view == FILES, @"choosing none leads back");
         press_at(150 + 76, me().ring.safeAreaInsets.top + 8 + 76 + 92);
         expect(view == PART && at == 2, @"a press on its slice opens it too");
+        on(^{ n = (uint64_t)me().parts.selectedRow; });
+        expect(n == 2, @"and the sidebar shows it");
         press_at(150, me().ring.safeAreaInsets.top + 8 + 76 + 92);
         expect(view == PART && at == 2, @"a press into the hole does nothing");
+        press_at(150 + 76, me().ring.safeAreaInsets.top + 8 + 76 + 92);
+        expect(view == FILES, @"once more on the slice leads back");
+        __block uint64_t safe = 0, part = 0;
+        __block NSMutableArray *bare = [NSMutableArray array];
+        on(^{
+            me().views.selectedSegment = 2;
+            [me() segment:nil];
+            double x, y;
+            part = idam_part(handle, 0, &x, &y);
+            for (uint64_t i = 0, a, b; i < lines; i++) { uint32_t id; idam_row(handle, i, &id, &a, &b); if (b == 0) safe += a; printf("advice %s: %llu\n", row_text(i, 0).UTF8String, a); }
+            uint8_t b[64];
+            uint64_t k;
+            for (uint32_t i = 0; (k = idam_advice(i, 0, b, sizeof b)); i++) if (![NSImage imageWithSystemSymbolName:text(b, k) accessibilityDescription:nil]) [bare addObject:text(b, k)];
+        });
+        expect(view == STEPS && lines >= 7 && safe == part, @"what is safe to clear adds up to its part");
+        expect(!bare.count, [@"every piece of advice has its picture " stringByAppendingString:[bare componentsJoinedByString:@" "]]);
+        shot(@"light-clear");
+        expect(open_row(@"Xcode build data"), @"advice opens");
+        on(^{ ok = me().pop.shown; });
+        expect(ok, @"and is shown beside its line");
+        shot(@"light-advice");
+        on(^{ [me().pop close]; });
     }
     on(^{ [me() show:FILES at:0]; });
     expect(view == FILES && !me().trashButton.hidden, [when stringByAppendingString:@": back to the biggest files"]);
@@ -165,6 +189,8 @@ static void drive(BOOL time_only) {
     shot(@"dark");
     on(^{ [me() show:PART at:3]; });
     shot(@"dark-part");
+    on(^{ [me() show:STEPS at:0]; });
+    shot(@"dark-clear");
     on(^{ [me() show:FOLDERS at:0]; });
     shot(@"dark-folders");
     on(^{ [me() show:FILES at:0]; });

@@ -1,0 +1,78 @@
+/// What can be cleared on a Mac, and what to know before. Advice only: nothing in the app deletes these things.
+namespace mac
+
+/// `places`: folders below a home, or below the disk when they start with "/"; * stands for anything in a name.
+/// Of two places, one in the other, the inner one counts. `part`: Safe, Check, or System for what is macOS' own.
+pub struct Rule { title: str, icon: str, part: core.Part, places: Vec<str> = [], what: str, safe: str, how: Vec<str> = [] }
+pub fn rules() -> Vec<Rule> { [
+    Rule { title: "Trash", icon: "trash", part: .Check, places: [".Trash"], what: "Files you threw away. They take up space until the Trash is emptied.", safe: "Emptying cannot be undone, so look through it first.", how: ["Open the Trash in the Dock and look for anything you still need.", "Choose Empty."] }
+    Rule { title: "Downloads", icon: "arrow.down.circle", part: .Check, places: ["Downloads"], what: "What browsers and other apps saved here.", safe: "Only you can tell what you still need.", how: ["Open the folder and sort it by size.", "Move what you do not need to the Trash, and empty it."] }
+    Rule { title: "App caches", icon: "square.stack.3d.up", part: .Safe, places: ["Library/Caches", ".cache"], what: "Copies that apps keep to work faster.", safe: "Apps make them again. They may be slower at first.", how: ["Quit the app that a folder belongs to.", "Move that folder to the Trash, not the whole Caches folder."] }
+    Rule { title: "Browser caches", icon: "globe", part: .Safe, places: ["Library/Caches/Google", "Library/Caches/com.apple.Safari", "Library/Caches/Firefox", "Library/Caches/Microsoft Edge", "Library/Caches/BraveSoftware", "Library/Caches/Arc"], what: "Copies of pages and pictures from websites.", safe: "Safe. Pages load a little slower the next time. Bookmarks and passwords are kept elsewhere.", how: ["In the browser's settings, look for Clear browsing data.", "Choose only cached images and files."] }
+    Rule { title: "Logs and crash reports", icon: "doc.text", part: .Safe, places: ["Library/Logs"], what: "Notes that apps write about what they did and why they crashed.", safe: "Safe, unless you are looking into a problem right now.", how: ["Move what is in the folder to the Trash."] }
+    Rule { title: "iPhone and iPad backups", icon: "iphone", part: .Check, places: ["Library/Application Support/MobileSync/Backup"], what: "Backups of your devices that the Finder made on this Mac.", safe: "A deleted backup is gone. Keep the newest one of each device, unless it is backed up to iCloud.", how: ["Connect the device and choose it in the Finder's sidebar.", "Choose Manage Backups, and delete the old ones there."] }
+    Rule { title: "macOS installers", icon: "app", part: .Check, places: ["/Applications/Install macOS*"], what: "The app that installs a version of macOS.", safe: "Not needed once that version is installed. Apple offers it for download again.", how: ["Move the installer from Applications to the Trash."] }
+    Rule { title: "GarageBand and Logic sounds", icon: "music.note", part: .Check, places: ["/Library/Application Support/GarageBand", "/Library/Application Support/Logic", "/Library/Audio/Apple Loops"], what: "Instruments and loops for Apple's music apps.", safe: "Songs that use them sound different until they are downloaded again.", how: ["If you never use GarageBand or Logic Pro, remove the app first.", "Then move these folders to the Trash. macOS asks for your password."] }
+    Rule { title: "Xcode build data", icon: "hammer", part: .Safe, places: ["Library/Developer/Xcode/DerivedData"], what: "What Xcode built and indexed from your projects.", safe: "Safe. Xcode builds it again, so the next build takes longer.", how: ["Quit Xcode.", "Move what is in the folder to the Trash."] }
+    Rule { title: "Xcode archives", icon: "archivebox", part: .Check, places: ["Library/Developer/Xcode/Archives"], what: "Finished versions of your apps, with the symbols to read their crash reports.", safe: "Keep those of versions that people still use.", how: ["In Xcode, open Window, Organizer, Archives.", "Delete the old ones there."] }
+    Rule { title: "Xcode device files", icon: "iphone", part: .Check, places: ["Library/Developer/Xcode/*DeviceSupport"], what: "Files for debugging on each device and system version that was ever connected.", safe: "Xcode copies them again when such a device is connected.", how: ["Open the folder and move the versions you no longer use to the Trash."] }
+    Rule { title: "Simulators", icon: "iphone", part: .Check, places: ["Library/Developer/CoreSimulator", "/Library/Developer/CoreSimulator"], what: "Made-up devices for testing apps, with the apps and data in them.", safe: "What is in a deleted simulator is gone.", how: ["To delete those that this Xcode cannot use any more, run in Terminal:  xcrun simctl delete unavailable", "Remove system versions in Xcode's settings, under Components."] }
+    Rule { title: "Homebrew downloads", icon: "shippingbox", part: .Safe, places: ["Library/Caches/Homebrew"], what: "Packages that Homebrew downloaded and has installed already.", safe: "Safe. Homebrew downloads them again when needed.", how: ["Run in Terminal:  brew cleanup --prune=all"] }
+    Rule { title: "Node.js packages", icon: "shippingbox", part: .Safe, places: [".npm", "Library/Caches/Yarn", ".yarn/berry/cache", "Library/pnpm/store", "Library/Caches/pnpm"], what: "Packages that npm, Yarn and pnpm keep to install them faster.", safe: "Safe. They are downloaded again when needed.", how: ["npm:  npm cache clean --force", "Yarn:  yarn cache clean", "pnpm, which keeps what your projects use:  pnpm store prune"] }
+    Rule { title: "Python packages", icon: "shippingbox", part: .Safe, places: ["Library/Caches/pip", ".cache/uv", "miniconda3/pkgs", "miniforge3/pkgs", "anaconda3/pkgs"], what: "Packages that pip, uv and conda downloaded.", safe: "Safe with the commands below, which leave your environments working.", how: ["pip:  pip cache purge", "uv:  uv cache prune", "conda:  conda clean --packages --tarballs"] }
+    Rule { title: "Rust, Go and Java packages", icon: "shippingbox", part: .Safe, places: [".cargo/registry", ".cargo/git", "go/pkg/mod", "Library/Caches/go-build", ".gradle/caches", ".m2/repository"], what: "Libraries that Cargo, Go, Gradle and Maven downloaded, and what Go and Gradle built.", safe: "Downloaded again at the next build. Keep .m2 if you installed libraries of your own into it.", how: ["Go:  go clean -modcache -cache", "Cargo, Gradle and Maven: quit your editor, then move the folders to the Trash."] }
+    Rule { title: "Swift and CocoaPods packages", icon: "shippingbox", part: .Safe, places: ["Library/Caches/CocoaPods", ".cocoapods/repos", "Library/Caches/org.swift.swiftpm"], what: "Libraries for Apple's systems that your projects downloaded.", safe: "Safe. They are downloaded again when needed.", how: ["CocoaPods:  pod cache clean --all", "Swift packages:  swift package purge-cache"] }
+    Rule { title: "Test browsers", icon: "globe", part: .Safe, places: ["Library/Caches/ms-playwright", ".cache/puppeteer", "Library/Caches/Cypress"], what: "Whole browsers that Playwright, Puppeteer and Cypress test with.", safe: "Safe. Install them again before the next test.", how: ["Move the folder to the Trash.", "For Playwright, later:  npx playwright install"] }
+    Rule { title: "Android emulators", icon: "iphone", part: .Check, places: [".android/avd", "Library/Android/sdk/system-images"], what: "Made-up Android devices, and the systems they run.", safe: "What is in a deleted device is gone.", how: ["In Android Studio, open the Device Manager and delete devices there.", "Remove system images in the SDK Manager."] }
+    Rule { title: "AI models", icon: "cpu", part: .Check, places: [".ollama/models", ".lmstudio/models", ".cache/lm-studio", ".cache/huggingface"], what: "Language and picture models that run on this Mac.", safe: "They can be downloaded again, which takes long. Models you trained yourself cannot.", how: ["Ollama:  ollama list,  then  ollama rm NAME", "In LM Studio, delete them under My Models."] }
+    Rule { title: "Docker disk", icon: "externaldrive", part: .Check, places: ["Library/Containers/com.docker.docker"], what: "All images, containers and volumes of Docker.", safe: "Never delete the folder itself: volumes may hold your databases.", how: ["See what takes the space:  docker system df", "Remove what is not in use, but for volumes:  docker system prune"] }
+    Rule { title: "macOS itself and what is closed", icon: "lock", part: .System, what: "The sealed system, its swap files, snapshots of Time Machine, and folders that Idam may not read. Worked out from the disk's total.", safe: "macOS needs most of it, and deletes old snapshots by itself when space runs low.", how: ["To see snapshots, open Disk Utility, choose the Data volume, and in the View menu Show APFS Snapshots.", "To let Idam read more, allow Full Disk Access in System Settings, under Privacy & Security, and scan again."] }
+] }
+
+/// The folders that match a place, looked for below `from`.
+fn matching(nodes: Vec<core.Node>, from: u32, place: str) -> Vec<u32> {
+    let here: Vec<u32> = [from]
+    for name in std.text.split(place, "/") {
+        if name.is_empty() { continue }
+        let next: Vec<u32> = []
+        for i in 1..nodes.len() { if here.contains(nodes[i].up) && core.like(nodes[i].name, name) { next.push(i.to_u32()) } }
+        here = move next
+    }
+    here
+}
+/// For each folder the rule that starts there, counted from 1; 0 for none.
+fn marks(nodes: Vec<core.Node>) -> Vec<u32> {
+    let out: Vec<u32> = Vec.filled(nodes.len(), 0u32)
+    let homes = matching(nodes, 0, "Users/*").filter { h => !is(nodes[h.to_u64()].name, "Shared") }
+    let all = rules()
+    for k in 0..all.len() {
+        for p in all[k].places {
+            if std.text.starts_with(p, "/") { for i in matching(nodes, 0, p) { out[i.to_u64()] = k.to_u32() + 1 } }
+            else { for h in homes { for i in matching(nodes, h, p) { out[i.to_u64()] = k.to_u32() + 1 } } }
+        }
+    }
+    out
+}
+/// What can be cleared, the biggest first. All that is safe together is the part "Safe to clear".
+pub fn Page.steps(p: Page) -> Vec<Row> {
+    let out: Vec<Row> = []
+    if p.sums.is_empty() { return out }
+    let all = rules()
+    let size: Vec<u64> = Vec.filled(all.len() + 1, 0u64)
+    let most: Vec<u64> = Vec.filled(all.len() + 1, 0u64)
+    let where_: Vec<u32> = Vec.filled(all.len() + 1, 0u32)
+    for i in 0..p.rule.len() {
+        let k = p.rule[i].to_u64()
+        let n = p.tree.nodes[i]
+        size[k] += n.own + n.small
+        if k != 0 && p.starts[i] && n.size >= most[k] { most[k] = n.size; where_[k] = i.to_u32() }
+    }
+    size[all.len()] = p.rest()
+    for k in 0..all.len() {
+        if size[k + 1] == 0 { continue }
+        let r = all[k]
+        let path = if r.places.is_empty() { "" } else { core.plain(path_of(p.tree.nodes, where_[k + 1])) }
+        put_row(mut out, Row { kind: STEP, id: k.to_u32(), size: size[k + 1], files: r.part.nth(), name: r.title.clone(), note: match r.part { .Safe => "Safe to clear", .Check => "Check first", _ => "Leave to macOS" }, path })
+    }
+    out
+}

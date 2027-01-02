@@ -16,6 +16,7 @@ f 2000 "$H/Music/Interview.wav"; f 1500 "$H/Documents/Work/Report/figures.xlsx";
 # none of these may be offered for the Trash
 f 8000 "$H/Pictures/Photos Library.photoslibrary/originals/A/1.heic"; f 3500 "$H/Documents/Talk.key/Data/film.mov"; f 2200 "$H/Documents/Work/.git/objects/pack/p.pack"
 f 2600 "$H/Library/Caches/com.example.browser/data"; f 1800 "$H/Library/Mail/V10/box.mbox/1.emlx"; f 700 "$H/Library/Mobile Documents/note.bin"; f 800 "$H/.cache/tool/blob"; f 600 "$H/.ssh/known"; f 500 "$H/.Trash/thrown away.txt"
+f 1500 "$H/Library/Developer/Xcode/DerivedData/App/build.o"; f 1300 "$H/.npm/_cacache/package"; f 1700 "$H/Library/Application Support/MobileSync/Backup/1/Manifest.db"
 f 5200 "Applications/Example.app/Contents/MacOS/example"; f 1000 "private/var/log/system.log"
 # one file with two names, links that lead out, into the disk and in a circle, a folder that is closed
 ln "$H/Music/Interview.wav" "$H/Documents/same as the interview.wav"

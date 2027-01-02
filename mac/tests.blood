@@ -177,3 +177,27 @@ test "how the sum is made up, and what stayed closed" {
     assert page(a_disk(), 100, 50).missing()[1].name == "Counted twice, and taken off"
     assert nothing().missing().is_empty() && nothing().in_part(0).is_empty()
 }
+test "advice finds its folders, the inner place wins, and the safe ones are the part" {
+    let t = pretend([("", ["Users", "Applications", "Library"], []), ("/Applications", ["Install macOS Tahoe.app"], []), ("/Applications/Install macOS Tahoe.app", [], [("x", 17)]), ("/Library", ["Developer"], []), ("/Library/Developer", ["CoreSimulator"], []), ("/Library/Developer/CoreSimulator", [], [("image", 40)]),
+        ("/Users", ["me", "you", "Shared"], []), ("/Users/Shared", [".npm"], []), ("/Users/Shared/.npm", [], [("no", 1)]), ("/Users/you", [".npm"], []), ("/Users/you/.npm", [], [("a", 4)]),
+        ("/Users/me", ["Library", ".npm", "go", ".cache", "Downloads"], []), ("/Users/me/.npm", ["_cacache"], []), ("/Users/me/.npm/_cacache", [], [("b", 30)]),
+        ("/Users/me/go", ["pkg", "src"], []), ("/Users/me/go/src", [], [("mine.go", 9)]), ("/Users/me/go/pkg", ["mod"], []), ("/Users/me/go/pkg/mod", [], [("lib.zip", 90)]),
+        ("/Users/me/.cache", ["huggingface", "thing"], []), ("/Users/me/.cache/huggingface", [], [("model", 500)]), ("/Users/me/.cache/thing", [], [("t", 6)]), ("/Users/me/Downloads", [], [("d.zip", 70)]),
+        ("/Users/me/Library", ["Caches", "Developer"], []), ("/Users/me/Library/Caches", ["Homebrew", "com.a"], []), ("/Users/me/Library/Caches/Homebrew", [], [("h", 50)]), ("/Users/me/Library/Caches/com.a", [], [("c", 8)]),
+        ("/Users/me/Library/Developer", ["Xcode"], []), ("/Users/me/Library/Developer/Xcode", ["DerivedData", "iOS DeviceSupport"], [("prefs", 2)]), ("/Users/me/Library/Developer/Xcode/DerivedData", [], [("o", 300)]), ("/Users/me/Library/Developer/Xcode/iOS DeviceSupport", [], [("s", 20)])], 50)
+    let p = page(move t, 5_000, 1_000)
+    adds_up(p)
+    assert std.text.starts_with(told(p.steps()), "macOS itself and what is closed 2853, AI models 500, Xcode build data 300, Rust, Go and Java packages 90, Downloads 70, Homebrew downloads 50, Simulators 40, Node.js packages 34, Xcode device files 20, macOS installers 17, App caches 14")
+    let safe: u64 = 0
+    for r in p.steps() { if r.files == 0 { safe += r.size } }
+    assert safe == p.sums[0] && p.path_of(p.steps()[2]) == "/disk/Users/me/Library/Developer/Xcode/DerivedData" && p.path_of(p.steps()[7]) == "/disk/Users/me/.npm"
+    assert std.text.join(p.files.map { f => text(f.path) }, " ") == "/disk/Users/me/Downloads/d.zip /disk/Users/me/go/src/mine.go"
+    p.gone(1, "/Users/me")
+    adds_up(p)
+    assert std.text.contains(told(p.steps()), "Trash 9") && nothing().steps().is_empty()
+}
+test "every piece of advice says what, how safe and what to do" {
+    let all = rules()
+    assert all[0].title == "Trash" && all[0].places == [".Trash"] && all[all.len() - 1].places.is_empty()
+    for r in all { assert !r.what.is_empty() && !r.safe.is_empty() && !r.how.is_empty() && !r.icon.is_empty() && r.part != .Yours && r.part != .Free }
+}

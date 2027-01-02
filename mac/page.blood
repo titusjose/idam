@@ -32,16 +32,22 @@ pub fn place_of(nodes: Vec<core.Node>, id: u32) -> Place {
 fn part(at: At) -> core.Part { match at { .Home => .Yours, .In { p } => p, _ => .System } }
 
 /// `sums`: bytes of each part, in core's order; they add up to the disk.
-/// `root`: how long the path of the disk is. `places`: where each folder of the tree is.
-pub struct Page { sums: Vec<u64>, files: Vec<core.Big>, root: u64 = 0, tree: core.Tree, places: Vec<Place> }
-pub fn nothing() -> Page { Page { sums: [], files: [], tree: core.Tally.new([], 0, 0).tree(), places: [] } }
+/// `root`: how long the path of the disk is. `places`: where each folder of the tree is. `rule`: the advice that it
+/// belongs to, counted from 1; `starts`: whether it is the folder that the advice names.
+pub struct Page { sums: Vec<u64>, files: Vec<core.Big>, root: u64 = 0, tree: core.Tree, places: Vec<Place>, rule: Vec<u32>, starts: Vec<bool> }
+pub fn nothing() -> Page { Page { sums: [], files: [], tree: core.Tally.new([], 0, 0).tree(), places: [], rule: [], starts: [] } }
 /// What the scan did not find although it is used is macOS' own: its sealed part, swap, snapshots, closed folders.
 pub fn page(move t: core.Tree, total: u64, free: u64) -> Page {
     let found: Vec<u64> = Vec.filled(5, 0u64)
     let places: Vec<Place> = []
+    let all = rules()
+    let rule = marks(t.nodes)
+    let starts: Vec<bool> = []
     for i in 0..t.nodes.len() {
         let n = t.nodes[i]
         let p = if i == 0 { Place { at: .Top, offer: false } } else { into(places[n.up.to_u64()], n.name) }          // parents come first
+        starts.push(rule[i] != 0)
+        if rule[i] != 0 { p.at = At.In { p: all[rule[i].to_u64() - 1].part } } else if i != 0 { rule[i] = rule[n.up.to_u64()] }
         places.push(p)
         found[part(p.at).nth()] += n.own + n.small
     }
@@ -52,22 +58,25 @@ pub fn page(move t: core.Tree, total: u64, free: u64) -> Page {
     for i in 0..4u64 { let s = std.num.min(found[i], room); room -= s; sums.push(s) }
     sums[3] += room
     sums.push(free)
-    let files = t.big.clone()
     let root = t.nodes[0].name.len()
-    Page { sums, files, root, tree: t, places }
+    let big = t.big.clone()
+    let out = Page { sums, files: [], root, tree: t, places, rule, starts }
+    for f in big { if out.part_of(f) != .Safe { out.files.push(f.clone()) } }          // what programs download again is no file of one's own
+    out
 }
 /// File `n` is in the Trash now, which counts under "Check first" until it is emptied. `home`: whose Trash.
 pub fn Page.gone(mut p: Page, n: u64, home: str) {
     if n >= p.files.len() { return }
     let f = p.files.remove(n) catch { _ => return }
+    let from = p.part_of(f).nth()
     p.moved(f, home)
-    let from: u64 = if p.in_downloads(f.path) { 1 } else { 2 }
     let size = std.num.min(f.size, p.sums[from])
     p.sums[from] -= size
     p.sums[1] += size
 }
-/// Downloads, the third name below the disk, counts under "Check first" already.
-fn Page.in_downloads(p: Page, path: Vec<u16>) -> bool { let names = std.text.split(core.plain(path[p.root..path.len()]), "/"); names.len() > 4 && names[3] == "Downloads" }
+/// The folders that a file is in, below the disk; and the part that counts it.
+fn Page.folders_of(p: Page, f: core.Big) -> Vec<str> { let names = std.text.split(core.plain(f.path[p.root..f.path.len()]), "/").filter { n => !n.is_empty() }; if names.is_empty() { [] } else { names[0..names.len() - 1].to_vec() } }
+fn Page.part_of(p: Page, f: core.Big) -> core.Part { let line = p.walk(p.folders_of(f)); part(p.places[line[line.len() - 1].to_u64()].at) }
 
 /// core's words, but for what it calls Windows.
 pub fn name(p: core.Part) -> str { if p == .System { "macOS and apps" } else { p.name() } }
