@@ -56,6 +56,7 @@ enum { R = 92, HOLE = 60, LINE = 40 };
     int n = (int)floor((p.y - (y + R + 20)) / LINE);
     return n >= 0 && n < 5 && p.x >= 16 && p.x <= NSMaxX(self.bounds) - 16 ? n : -1;
 }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }      // looking is harmless, so one press is enough in a window behind others
 - (void)mouseDown:(NSEvent *)e { }
 - (void)mouseUp:(NSEvent *)e { int n = ready ? [self part_at:[self convertPoint:e.locationInWindow fromView:nil]] : -1; if (n >= 0) self.pressed(n); }
 - (void)drawRect:(NSRect)dirty {
@@ -84,7 +85,7 @@ enum { R = 92, HOLE = 60, LINE = 40 };
         [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:r startAngle:a + o endAngle:b - o clockwise:NO];
         [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:hole startAngle:b - i endAngle:a + i clockwise:YES];
         [p closePath];
-        [(shown >= 0 && shown != (int)n ? [ink(idam_ink(n, dark)) colorWithAlphaComponent:0.35] : ink(idam_ink(n, dark))) setFill];
+        [(shown >= 0 && shown != (int)n && n != 4 ? [ink(idam_ink(n, dark)) colorWithAlphaComponent:0.35] : ink(idam_ink(n, dark))) setFill];
         [p fill];
     }
     NSFont *small = [NSFont systemFontOfSize:NSFont.smallSystemFontSize], *body = [NSFont systemFontOfSize:NSFont.systemFontSize];
@@ -352,10 +353,12 @@ static NSString *row_note(NSInteger r, uint32_t kind, uint64_t size, uint64_t n,
         b.accessibilityLabel = name;
         return b;
     }
-    NSTableCellView *v = [t makeViewWithIdentifier:c.identifier owner:nil];
+    BOOL icon = view != FILES && [c.identifier isEqual:@"name"];
+    NSString *kept = icon ? @"icon" : c.identifier;
+    NSTableCellView *v = [t makeViewWithIdentifier:kept owner:nil];
     if (!v) {
         v = [NSTableCellView new];
-        v.identifier = c.identifier;
+        v.identifier = kept;
         NSTextField *f = [NSTextField labelWithString:@""];
         f.translatesAutoresizingMaskIntoConstraints = NO;
         f.lineBreakMode = NSLineBreakByTruncatingMiddle;
@@ -364,7 +367,7 @@ static NSString *row_note(NSInteger r, uint32_t kind, uint64_t size, uint64_t n,
         if ([c.identifier isEqual:@"size"]) { f.alignment = NSTextAlignmentRight; f.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular]; }
         [v addSubview:f];
         v.textField = f;
-        if ([c.identifier isEqual:@"name"]) {
+        if (icon) {
             NSImageView *i = [NSImageView new];
             i.translatesAutoresizingMaskIntoConstraints = NO;
             [v addSubview:i];

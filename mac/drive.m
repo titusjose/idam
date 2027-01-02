@@ -57,6 +57,12 @@ static void fits(double width) {
     on(^{ NSTableView *t = me().table; end = NSMaxX([t rectOfColumn:3]); room = NSMaxX(t.enclosingScrollView.documentVisibleRect); size = [t frameOfCellAtColumn:3 row:0].size.width; });
     expect(size >= 70 && end <= room + 0.5, [NSString stringWithFormat:@"the sizes can be read in a window of %.0f: column to %.0f of %.0f, %.0f wide", width, end, room, size]);
 }
+/// Windows of the Finder on the screen.
+static int finder(void) {
+    int n = 0;
+    for (NSDictionary *w in CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID))) if ([w[(id)kCGWindowOwnerName] isEqual:@"Finder"] && [w[(id)kCGWindowLayer] intValue] == 0) n++;
+    return n;
+}
 /// What the lines of the view add up to.
 static uint64_t shown(void) { uint64_t s = 0, a, b; uint32_t id; for (uint64_t n = 0; n < lines; n++) { idam_row(handle, n, &id, &a, &b); s += a; } return s; }
 /// Chooses the line of this name and opens it, as the arrow key does.
@@ -198,6 +204,10 @@ static void drive(BOOL time_only) {
     shot(@"light-stayed");
     expect([NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:list[3] error:nil] != nil && there(list[4]), @"a link in its place stays, and so does where it leads");
     expect(press(@"OK"), @"files that stay are named");
+    int before = finder(), after = before;
+    on(^{ [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:3] byExtendingSelection:NO]; [me() reveal:nil]; });
+    for (int i = 0; i < 20 && after == before; i++) { usleep(500000); after = finder(); }
+    expect(after > before, [NSString stringWithFormat:@"Show in Finder opens a window of it: %d, then %d", before, after]);
     printf("figure memory at the end %.1f MB, highest %.1f MB\n", memory(), peak());
     printf("%d wrong\n", bad);
     exit(bad != 0);

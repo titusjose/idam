@@ -18,7 +18,7 @@ fn put_row(mut all: Vec<Row>, move r: Row) {
     while k > 0 && all[k - 1].size < r.size { k -= 1 }
     all.insert(k, r) catch { _ => () }
 }
-fn rest_row(size: u64) -> Row { Row { kind: REST, size, name: "macOS itself and what is closed", note: "Its sealed part, swap, snapshots; worked out from the total" } }
+fn rest_row(size: u64) -> Row { Row { kind: REST, size, name: "macOS itself and what is closed", note: "Worked out from the total" } }
 /// What is used, as macOS says; and what of it the scan did not find.
 fn Page.used(p: Page) -> u64 { p.sums[0] + p.sums[1] + p.sums[2] + p.sums[3] }
 fn Page.rest(p: Page) -> u64 { let found = p.tree.nodes[0].size; if p.used() > found { p.used() - found } else { 0 } }
