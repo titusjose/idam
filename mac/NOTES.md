@@ -12,6 +12,8 @@ On the branch `macos` only, apart from the Windows app. Scans the disk, shows th
 | `shell.m` | The window, all AppKit: sidebar with logo and ring, table, sheet. `move` is the only place that changes files |
 | `drive.m` | Test: the app's source with a hand that presses the buttons. Not in the app |
 | `build.sh`, `test.sh`, `make.sh` | Build and test on a Mac; `make.sh` makes the made-up disk |
+| `commands.sh` | Asks the tools on GitHub's Mac whether they know the commands that the advice names |
+| `pack.sh`, `try.txt` | The zip for people who try the app, unpacked and started once before it is kept |
 | `tests.blood` | Runs on Windows too, with `blood test` |
 
 `core/` is used as it is. Outside this folder only `workspace.blood` (one more member) and `.github/workflows/macos.yml` belong to the trial.
@@ -29,6 +31,15 @@ On the branch `macos` only, apart from the Windows app. Scans the disk, shows th
 
 ## Building from Windows
 Blood 0.0.26 compiles for `macos-arm64` on Windows, but stops at Apple's `libtool`; linking and AppKit need a Mac. So GitHub's Mac builds and tests, and Windows checks the Blood part.
+
+## Trying it on a Mac
+Each run that passes keeps `Idam-mac-trial.zip` for 90 days: on GitHub under Actions, Mac trial, the newest run with a green tick, at the bottom under Artifacts. GitHub asks for a sign-in there. `try.txt`, in the zip, says how to open the app. It is no release.
+
+## Advice: what no document confirms
+The places and commands in `advice.blood` were compared with each program's documentation or source on 2027-01-02. Not found there:
+- Apple: that DerivedData and DeviceSupport are made again (developers say so, Apple's pages do not); that logs may be deleted by hand.
+- The folders in Library/Caches of Safari, Edge, Brave and Arc, and Yarn 1's. They are caches by their place.
+- How to delete a model in LM Studio, and its older folder `.cache/lm-studio`. Both stay "Check first".
 
 ## Limits known
 - One reader. Windows' Idam has 8; measure before adding any.

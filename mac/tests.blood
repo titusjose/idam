@@ -187,10 +187,10 @@ test "advice finds its folders, the inner place wins, and the safe ones are the 
         ("/Users/me/Library/Developer", ["Xcode"], []), ("/Users/me/Library/Developer/Xcode", ["DerivedData", "iOS DeviceSupport"], [("prefs", 2)]), ("/Users/me/Library/Developer/Xcode/DerivedData", [], [("o", 300)]), ("/Users/me/Library/Developer/Xcode/iOS DeviceSupport", [], [("s", 20)])], 50)
     let p = page(move t, 5_000, 1_000)
     adds_up(p)
-    assert std.text.starts_with(told(p.steps()), "macOS itself and what is closed 2853, AI models 500, Xcode build data 300, Rust, Go and Java packages 90, Downloads 70, Homebrew downloads 50, Simulators 40, Node.js packages 34, Xcode device files 20, macOS installers 17, App caches 14")
+    assert std.text.starts_with(told(p.steps()), "macOS itself and what is closed 2853, AI models 500, Xcode build data 300, Rust, Go and Gradle packages 90, Downloads 70, Homebrew downloads 50, Simulators 40, Node.js packages 30, Xcode device files 20, macOS installers 17, App caches 14")
     let safe: u64 = 0
     for r in p.steps() { if r.files == 0 { safe += r.size } }
-    assert safe == p.sums[0] && p.path_of(p.steps()[2]) == "/disk/Users/me/Library/Developer/Xcode/DerivedData" && p.path_of(p.steps()[7]) == "/disk/Users/me/.npm"
+    assert safe == p.sums[0] && p.path_of(p.steps()[2]) == "/disk/Users/me/Library/Developer/Xcode/DerivedData" && p.path_of(p.steps()[7]) == "/disk/Users/me/.npm/_cacache"
     assert std.text.join(p.files.map { f => text(f.path) }, " ") == "/disk/Users/me/Downloads/d.zip /disk/Users/me/go/src/mine.go"
     p.gone(1, "/Users/me")
     adds_up(p)

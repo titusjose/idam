@@ -1,0 +1,19 @@
+Idam for the Mac: a trial, not a release
+
+Needs a Mac with an Apple chip (M1 or later) and macOS 15 or later.
+
+To open it
+1. Double-click Idam. macOS says that it cannot check the app, because it is not signed with Apple. Choose Done.
+2. Open System Settings, Privacy & Security, and scroll down. Beside the line about Idam choose Open Anyway.
+3. If you would rather not do that, do not open it. That is a fair choice with any unsigned app.
+
+What it does
+- Nothing is read until you press Scan. macOS may then ask about Desktop, Documents and Downloads; you can refuse.
+- It only reads, but for one thing: files that you tick yourself go to the Trash, after a question.
+  It has been tested with made-up files only, so please do not use that on files you need.
+- Clear Space gives advice and deletes nothing.
+- It sends nothing anywhere.
+
+Please tell us: does it open, how long does the scan take, do the sizes look right, does anything look odd?
+
+To remove it, move Idam to the Trash.

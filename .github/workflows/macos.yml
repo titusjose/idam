@@ -1,5 +1,5 @@
 # The Mac trial: builds Idam.app and tests it in made-up disks, on GitHub's Mac with an Apple chip. Runs for the branch
-# macos only. Keeps pictures and figures; makes no release, and does not touch the home page.
+# macos only. Keeps pictures, figures and, if all is right, the app for people who try it; makes no release, and does not touch the home page.
 name: Mac trial
 on:
   push:
@@ -40,6 +40,17 @@ jobs:
       - name: The window, in made-up disks
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: set -o pipefail; mkdir -p build/mac/pictures; bash mac/test.sh 2>&1 | tee build/mac/pictures/figures.txt
+      - name: The commands that the advice names
+        if: success() || failure()
+        run: bash mac/commands.sh
+      - name: Pack the app
+        run: bash mac/pack.sh
+      # a zip of its own: the one that GitHub makes would lose the right to run
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/mac/Idam-mac-trial.zip
+          archive: false
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:
