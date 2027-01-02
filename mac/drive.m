@@ -50,6 +50,13 @@ static double scan(void) {
     expect(over, @"the scan ends");
     return -from.timeIntervalSinceNow * 1000;
 }
+/// All columns can be seen, in a window of this width.
+static void fits(double width) {
+    __block double end = 0, room = 0, size = 0;
+    on(^{ [me().window setContentSize:NSMakeSize(width, 580)]; });
+    on(^{ NSTableView *t = me().table; end = NSMaxX([t rectOfColumn:3]); room = NSMaxX(t.enclosingScrollView.documentVisibleRect); size = [t frameOfCellAtColumn:3 row:0].size.width; });
+    expect(size >= 70 && end <= room + 0.5, [NSString stringWithFormat:@"the sizes can be read in a window of %.0f: column to %.0f of %.0f, %.0f wide", width, end, room, size]);
+}
 static uint64_t sums(void) { double a, b; uint64_t s = 0; for (uint64_t n = 0; n < 5; n++) s += idam_part(handle, n, &a, &b); return s; }
 
 static void drive(BOOL time_only) {
@@ -76,7 +83,17 @@ static void drive(BOOL time_only) {
     [[list componentsJoinedByString:@"\n"] writeToFile:[out stringByAppendingString:@"/list.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     expect(list.count >= 5, @"files are listed");
     if (list.count < 5) exit(1);
+    __block NSString *note;
+    on(^{ note = me().note.stringValue; });
+    expect(closed == 1 && [note hasSuffix:@" 1 folder is closed to Idam."], [@"the note: " stringByAppendingString:note]);
     shot(@"light");
+    fits(1300);
+    shot(@"light-wide");
+    on(^{ NSScrollView *s = me().table.enclosingScrollView; s.scrollerStyle = NSScrollerStyleLegacy; s.autohidesScrollers = NO; });
+    fits(800);                                             // the smallest, with a scroll bar that takes room
+    shot(@"light-narrow");
+    on(^{ me().table.enclosingScrollView.autohidesScrollers = YES; });
+    fits(940);
     on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; });
     on(^{ dark = [[me().ring.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua]; });
     expect(dark, @"the window follows dark mode");

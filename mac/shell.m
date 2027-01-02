@@ -17,6 +17,7 @@ static uint64_t total, space_free, files, bytes, closed;    // what the scan has
 static NSColor *ink(uint32_t c) { return [NSColor colorWithSRGBRed:(c >> 16 & 255) / 255.0 green:(c >> 8 & 255) / 255.0 blue:(c & 255) / 255.0 alpha:(c >> 24) / 255.0]; }
 static NSString *amount(uint64_t n) { return [NSByteCountFormatter stringFromByteCount:(long long)n countStyle:NSByteCountFormatterCountStyleFile]; }
 static NSString *count(uint64_t n) { return [NSNumberFormatter localizedStringFromNumber:@(n) numberStyle:NSNumberFormatterDecimalStyle]; }
+static NSString *of_files(uint64_t n) { return [count(n) stringByAppendingString:n == 1 ? @" file" : @" files"]; }
 static NSString *text(const uint8_t *b, uint64_t n) { return [[NSString alloc] initWithBytes:b length:n encoding:NSUTF8StringEncoding] ?: @""; }
 static NSString *part_text(uint64_t n, int about) { uint8_t b[256]; return text(b, idam_part_text(n, about, b, sizeof b)); }
 /// Path of file `n` of the list as people know it: /Users, not /System/Volumes/Data/Users.
@@ -68,7 +69,7 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     NSFont *small = [NSFont systemFontOfSize:NSFont.smallSystemFontSize], *body = [NSFont systemFontOfSize:NSFont.systemFontSize];
     if (ready || busy) {
         say(amount(ready ? total - space_free : bytes), mid, y - 19, 0, [NSFont systemFontOfSize:20 weight:NSFontWeightSemibold], NSColor.labelColor);
-        say(ready ? [@"used of " stringByAppendingString:amount(total)] : [count(files) stringByAppendingString:@" files"], mid, y + 6, 0, small, NSColor.secondaryLabelColor);
+        say(ready ? [@"used of " stringByAppendingString:amount(total)] : of_files(files), mid, y + 6, 0, small, NSColor.secondaryLabelColor);
     }
     y += r + 24;
     for (uint64_t n = 0; n < 5; n++, y += 40) {
@@ -106,12 +107,13 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     self.table = [NSTableView new];
     self.table.rowHeight = 28;
     self.table.allowsColumnReordering = NO;
+    self.table.columnAutoresizingStyle = NSTableViewUniformColumnAutoresizingStyle;
     self.table.selectionHighlightStyle = NSTableViewSelectionHighlightStyleNone;
     for (NSArray *c in @[@[@"on", @"", @26], @[@"name", @"Biggest files", @230], @[@"where", @"Folder", @230], @[@"size", @"Size", @80]]) {
         NSTableColumn *t = [[NSTableColumn alloc] initWithIdentifier:c[0]];
         t.title = c[1];
         t.width = [c[2] doubleValue];
-        if ([c[0] isEqual:@"on"]) { t.minWidth = t.maxWidth = t.width; }
+        if ([c[0] isEqual:@"on"] || [c[0] isEqual:@"size"]) t.minWidth = t.maxWidth = t.width; else t.minWidth = 100;
         if ([c[0] isEqual:@"size"]) t.headerCell.alignment = NSTextAlignmentRight;
         [self.table addTableColumn:t];
     }
@@ -120,6 +122,7 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     NSScrollView *scroll = [NSScrollView new];
     scroll.documentView = self.table;
     scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
     self.note = [NSTextField labelWithString:@"Scan shows what uses this disk. It only reads."];
     self.note.textColor = NSColor.secondaryLabelColor;
     self.note.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -153,6 +156,8 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     self.window.contentViewController = split;
     self.window.contentMinSize = NSMakeSize(800, 560);
     [self.window setContentSize:NSMakeSize(940, 580)];
+    [self.window layoutIfNeeded];
+    [self.table sizeToFit];                            // name and folder share what the other columns leave
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activate];
@@ -194,7 +199,7 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     __block uint64_t sum = 0;
     [self.ticked enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) { uint64_t s = 0; file_at(i, &s); sum += s; }];
     self.note.stringValue = busy ? @"Reading…" : self.ticked.count ? [NSString stringWithFormat:@"%@ ticked, %@", count(self.ticked.count), amount(sum)]
-        : closed ? [NSString stringWithFormat:@"%@ files. %@ folders are closed to Idam.", count(files), count(closed)] : [count(files) stringByAppendingString:@" files"];
+        : closed ? [NSString stringWithFormat:@"%@. %@ %@ closed to Idam.", of_files(files), count(closed), closed == 1 ? @"folder is" : @"folders are"] : of_files(files);
     self.allowButton.hidden = !ready || !closed || practice;
     self.scanButton.title = ready ? @"Scan Again" : @"Scan";
     self.scanButton.enabled = !busy;
