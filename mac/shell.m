@@ -341,6 +341,7 @@ static BOOL following;                                 // the list follows the v
         NSTextField *f = [NSTextField wrappingLabelWithString:l[0]];
         f.font = l[1];
         f.preferredMaxLayoutWidth = 340;
+        [f.widthAnchor constraintEqualToConstant:340].active = YES;
         [all addObject:f];
     }
     if ([self path_of:r]) [all addObject:[NSButton buttonWithTitle:@"Show in Finder" target:self action:@selector(reveal:)]];
@@ -387,7 +388,8 @@ static BOOL following;                                 // the list follows the v
     self.scanButton.enabled = !busy;
     self.trashButton.enabled = ready && self.ticked.count;
     self.ring.needsDisplay = YES;
-    [self.parts reloadData];
+    // not reloadData, which forgets the chosen line
+    [self.parts reloadDataForRowIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 5)] columnIndexes:[NSIndexSet indexSetWithIndex:0]];
 }
 - (void)allow:(id)sender { [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"]]; }
 

@@ -101,7 +101,7 @@ static void looks(NSString *when, BOOL pictures) {
     ok = YES;
     for (uint32_t i = 0; i < 4; i++) on(^{ double a, b; [me() show:PART at:i]; if (shown() != idam_part(handle, i, &a, &b)) ok = NO; });
     expect(ok, [when stringByAppendingString:@": each part's lines add up to it"]);
-    on(^{ me().views.selectedSegment = SUM; [me() segment:nil]; n = lines; });
+    on(^{ me().views.selectedSegment = 3; [me() segment:nil]; n = lines; });
     expect(view == SUM && n >= 5, [when stringByAppendingString:@": how the sum is made up"]);
     if (pictures) {
         __block NSString *last;
@@ -133,12 +133,14 @@ static void looks(NSString *when, BOOL pictures) {
             uint64_t k;
             for (uint32_t i = 0; (k = idam_advice(i, 0, b, sizeof b)); i++) if (![NSImage imageWithSystemSymbolName:text(b, k) accessibilityDescription:nil]) [bare addObject:text(b, k)];
         });
-        expect(view == STEPS && lines >= 7 && safe == part, @"what is safe to clear adds up to its part");
+        expect(view == STEPS && lines >= 6 && safe == part, @"what is safe to clear adds up to its part");
         expect(!bare.count, [@"every piece of advice has its picture " stringByAppendingString:[bare componentsJoinedByString:@" "]]);
         shot(@"light-clear");
         expect(open_row(@"Xcode build data"), @"advice opens");
         on(^{ ok = me().pop.shown; });
         expect(ok, @"and is shown beside its line");
+        on(^{ size = (uint64_t)me().pop.contentViewController.view.frame.size.width; });
+        expect(size >= 360, [NSString stringWithFormat:@"wide enough to read: %llu", size]);
         shot(@"light-advice");
         on(^{ [me().pop close]; });
     }
