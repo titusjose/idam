@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idam for Android: user guide</title>
+<meta name="description" content="How to install the Android trial of Idam, read the result, and move files to the trash and back.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="note.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="android.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="android.html">Android trial</a> <a href="android-guide.html" aria-current="page">User guide</a> <a href="android-faq.html">FAQ</a> <a href="index.html">Idam for Windows</a></nav>
+</div></header>
+<main>
+<div class="head"><div class="in"><h1>User guide for Android</h1><p>For the trial of Idam and Idam AI, version 0.3. The pictures show made-up files.</p></div></div>
+<div class="in body"><div class="text">
+<ul class="list">
+  <li><a href="#get">Install and open it</a></li>
+  <li><a href="#access">What it may read</a></li>
+  <li><a href="#read">Read the first page</a></li>
+  <li><a href="#find">Find what can go</a></li>
+  <li><a href="#trash">Move files to the trash</a></li>
+  <li><a href="#back">Get files back</a></li>
+  <li><a href="#ai">Idam AI</a></li>
+  <li><a href="#about">About, and what Idam remembers</a></li>
+  <li><a href="#limits">What it does not do</a></li>
+  <li><a href="#remove">Remove it</a></li>
+</ul>
+
+<section id="get"><h2>Install and open it</h2>
+<p>You need a 64-bit phone with Android 11 or later.</p>
+<ol>
+  <li>On the phone, download <a href="https://github.com/titusjose/idam/releases/download/android-trial-1/idam.apk"><code>idam.apk</code></a>, or <a href="https://github.com/titusjose/idam/releases/download/android-trial-1/idam-ai.apk"><code>idam-ai.apk</code></a> for <a href="#ai">Idam AI</a>.</li>
+  <li>Open the file. Android asks whether your browser may install apps. Allow it for this, and turn it off again afterwards.</li>
+  <li>Android may also warn you, because the app does not come from a store. If you would rather not go on, stop here.</li>
+</ol>
+</section>
+
+<section id="access"><h2>What it may read</h2>
+<p>Tap <b>Allow access to all files</b>. Android opens its own page, where you turn the access on for Idam. Go back, and the scan begins. It only reads.</p>
+<p>Without this access Idam cannot show anything. Android keeps the private files of other apps closed even then.</p>
+<p>Android asks once more when you want to see places: see <a href="#find">below</a>.</p>
+</section>
+
+<section id="read"><h2>Read the first page</h2>
+<picture class="phone"><source srcset="img/android-dark-first.png" media="(prefers-color-scheme: dark)" width="537" height="736"><img src="img/android-light-first.png" width="537" height="831" alt="The first page: a ring with the space in use, and tiles for its parts" loading="lazy"></picture>
+<p>The ring is the whole phone. Tap a tile to see the folders and files in it.</p>
+<ul>
+  <li><b>Safe to clear</b>: small copies of pictures, and folders named cache. Apps make them again. Idam shows them, but has no button to clear them.</li>
+  <li><b>Check first</b>: Downloads, and photos, videos and audio in the trash.</li>
+  <li><b>Your files</b>: photos, videos and all other files.</li>
+  <li><b>Android and apps</b>: closed to Idam. <b>Open Android's storage page</b> leads to where you can clear an app.</li>
+</ul>
+<p>Below are <b>What can go?</b>, your videos, and the biggest folders and files. <b>Scan again</b> is at the end.</p>
+</section>
+
+<section id="find"><h2>Find what can go</h2>
+<p>Nothing is ticked until you ask for it.</p>
+<h3>What can go?</h3>
+<p>Videos, photos, audio, PDFs, installers, archives and documents, sorted by where they came from, such as the camera, WhatsApp or Downloads. <b>Over 1 year</b> and <b>Over 2 years</b> show only old files. Tap a line for its list, and tick there what can go.</p>
+<h3>One by one</h3>
+<p>Shows each file large. <b>Remove</b> ticks it, <b>Keep</b> leaves it out of the lists from then on, and <b>Undo</b> takes back the last choice. Swiping only moves to the next file. <b>Show again</b>, at the end of What can go?, brings the kept files back.</p>
+<h3>How much space do you need?</h3>
+<p>Choose 1, 5, 10 or 20 GB. Idam lists big and old files first, and you tick until it is enough.</p>
+<h3>Events</h3>
+<p>Photos and videos that were taken close together in time. With <b>Use places</b>, also close together in place. Android asks you first.</p>
+<h3>Exact copies</h3>
+<p>Files with the same contents. <b>Keep one of each</b> ticks all but one: it keeps one that you chose to keep, else the camera's own, else the oldest. On this page the last one cannot be ticked. If you ticked every copy elsewhere, the review tells you.</p>
+<img class="phone" src="img/android-dark-copies.png" width="538" height="839" alt="Exact copies: groups of files that are the same, with a note that one stays" loading="lazy">
+<h3>Videos</h3>
+<p>Your 100 biggest, by <b>Size</b>, <b>Date</b>, <b>Place</b> or <b>Folder</b>. You can give a place a name, such as Home.</p>
+</section>
+
+<section id="trash"><h2>Move files to the trash</h2>
+<ol>
+  <li>Tap <b>Review</b>. It shows all that is ticked. Untick what you want to keep.</li>
+  <li>Tap <b>Move to trash</b>. Idam asks once more. Android may ask as well.</li>
+</ol>
+<p>The files go to Android's trash. They still take up space there, until you empty it or for about 30 days. After that they are gone. Android takes 2,000 files at a time; if you ticked more, the rest stay ticked.</p>
+</section>
+
+<section id="back"><h2>Get files back</h2>
+<p>You have about 30 days. In <b>Files by Google</b>, open the menu and choose <b>Trash</b>; Idam offers to open that app, if you have it. On other phones, look for Trash in the app for your files. Idam itself cannot bring them back.</p>
+</section>
+
+<section id="ai"><h2>Idam AI</h2>
+<p>The same app, and it can say in a line what a file shows. It is an app of its own, beside Idam.</p>
+<ul>
+  <li>It needs a phone that has Android's own AI. On others it says so, and all else works.</li>
+  <li>It is off until you turn it on, and is for people of 18 and over. If Android does not have its AI model yet, it downloads it.</li>
+  <li>For your videos, tap <b>Subject</b>. For a single file, tap <b>What is this?</b> in One by one. <b>Suggest themes</b> is in Events.</li>
+  <li>Pictures and descriptions stay on the phone. Google's ML Kit, which does this, sends Google figures on its use, such as speed and errors.</li>
+  <li>It can be wrong, and some files get no description. It never ticks anything.</li>
+</ul>
+<p>To turn it off, tap <b>Android's AI</b> in About.</p>
+</section>
+
+<section id="about"><h2>About, and what Idam remembers</h2>
+<p>Idam keeps a few things in its own storage on the phone: the names of places and where photos were taken, which files you chose to keep, and in Idam AI the descriptions. <b>Clear</b>, in About, forgets each of them. Your files stay as they are.</p>
+<p>There is also a widget for the home screen. It shows the free space and your big videos.</p>
+</section>
+
+<section id="limits"><h2>What it does not do</h2>
+<ul>
+  <li>It does not clear the caches of other apps. You can do that on Android's storage page.</li>
+  <li>It does not empty the trash or bring files back.</li>
+  <li>It does not look for new versions. Look at the <a href="android.html">page of the trial</a> now and then.</li>
+</ul>
+<h3>What has not been tested</h3>
+<p>This build on a real phone, Android versions other than 17, and phones of other makers. The <a href="android.html#untested">page of the trial</a> has the list.</p>
+</section>
+
+<section id="remove"><h2>Remove it</h2>
+<p>Uninstall Idam like any other app. What it remembers goes with it. Files in the trash stay there until Android removes them.</p>
+</section>
+</div></div>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam for Android, trial.</p>
+</div></footer>
+</body>
+</html>

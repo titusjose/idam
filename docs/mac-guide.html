@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idam for the Mac: user guide</title>
+<meta name="description" content="How to open the Mac trial of Idam, scan a disk, read the result and move files to the Trash.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="note.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="mac.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="mac.html">Mac trial</a> <a href="mac-guide.html" aria-current="page">User guide</a> <a href="mac-faq.html">FAQ</a> <a href="https://github.com/titusjose/idam/tree/macos/mac">Source</a> <a href="index.html">Idam for Windows</a></nav>
+</div></header>
+<main>
+<div class="head"><div class="in"><h1>User guide for the Mac</h1><p>For the trial of Idam for the Mac. The pictures show a made-up disk.</p></div></div>
+<div class="in body"><div class="text">
+<ul class="list">
+  <li><a href="#open">Get and open it</a></li>
+  <li><a href="#access">What macOS asks</a></li>
+  <li><a href="#scan">Scan a disk</a></li>
+  <li><a href="#read">Read the result</a></li>
+  <li><a href="#trash">Move files to the Trash</a></li>
+  <li><a href="#back">Get files back</a></li>
+  <li><a href="#keys">Keys</a></li>
+  <li><a href="#limits">What it does not do</a></li>
+  <li><a href="#remove">Remove it</a></li>
+</ul>
+
+<section id="open"><h2>Get and open it</h2>
+<p>You need a Mac with an Apple chip (M1 or later) and macOS 15 or later. There is nothing to install.</p>
+<ol>
+  <li>Download <a href="https://github.com/titusjose/idam/releases/download/mac-trial-1/Idam-mac-trial.zip"><code>Idam-mac-trial.zip</code></a> and open it, if your browser has not unpacked it already.</li>
+  <li>In the folder <b>Idam trial</b>, open <b>Idam</b>. macOS says that it cannot check the app, because it is not signed with Apple. Choose <b>Done</b>.</li>
+  <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, and scroll down to <b>Security</b>. Choose <b>Open Anyway</b>, and enter your password. The button is there for about an hour after you tried to open the app.</li>
+</ol>
+<p>After that, Idam opens like any other app. If you would rather not allow it, do not open it.</p>
+</section>
+
+<section id="access"><h2>What macOS asks</h2>
+<p>macOS may ask about Desktop, Documents, Downloads and other disks during the scan. You can refuse: what is closed is counted together as <b>macOS itself and what is closed</b>.</p>
+<p>When folders stayed closed, the button <b>Allow Access…</b> appears. It opens the page <b>Full Disk Access</b> in System Settings. If you turn Idam on there, macOS may want to open it again; then scan again. Idam works without it, but sees less.</p>
+</section>
+
+<section id="scan"><h2>Scan a disk</h2>
+<p>Choose the disk at the bottom left, and press <b>Scan</b>. Nothing is read before that, and a scan only reads. Disks in the network, and disks that cannot be changed, are not in the list. If you choose another disk, the last result goes.</p>
+</section>
+
+<section id="read"><h2>Read the result</h2>
+<p>The ring is the whole disk. Click a slice, or its line below, to see what is in it.</p>
+<ul>
+  <li><b>Safe to clear</b>: apps make it or download it again.</li>
+  <li><b>Check first</b>: only you can tell whether you still need it. Downloads and the Trash are here.</li>
+  <li><b>Your files</b>: documents, projects and all other folders.</li>
+  <li><b>macOS and apps</b>: the system, apps and their data, and what Idam could not read.</li>
+  <li><b>Free</b>: nothing is stored there.</li>
+</ul>
+<h3>Biggest Files</h3>
+<p>Your own biggest files, wherever they are. Only here can you tick files.</p>
+<h3>Folders</h3>
+<p>Biggest first. Double-click a folder to go in. <b>Show in Finder</b> is in the View menu, and in the menu of a right-click.</p>
+<picture><source srcset="img/mac-dark-folders.png" media="(prefers-color-scheme: dark)"><img src="img/mac-light-folders.png" width="940" height="580" alt="The Folders view: folders with their share of the disk, number of files and size" loading="lazy"></picture>
+<h3>Clear Space</h3>
+<p>What could be cleared, with the best three under <b>Start here</b>. Choose a line to read what it is, whether it is safe, and what to do. This is advice only: <b>Idam deletes none of it</b>. You do the steps yourself, in the Finder, in the app it belongs to, or in Terminal.</p>
+<picture><source srcset="img/mac-dark-clear.png" media="(prefers-color-scheme: dark)"><img src="img/mac-light-clear.png" width="940" height="580" alt="The Clear Space view: Start here with three lines, and below it what else takes space" loading="lazy"></picture>
+<h3>Not Counted</h3>
+<p>How the sum is made up: the files found, what macOS uses without showing it, and the folders that were closed.</p>
+</section>
+
+<section id="trash"><h2>Move files to the Trash</h2>
+<ol>
+  <li>In <b>Biggest Files</b>, tick what you no longer need.</li>
+  <li>Press <b>Move to Trash…</b> and read the question. Then choose <b>Move to Trash</b> or <b>Cancel</b>.</li>
+  <li>Empty the Trash in the Dock when you are sure. Only then is the space free.</li>
+</ol>
+<picture><source srcset="img/mac-dark-confirm.png" media="(prefers-color-scheme: dark)"><img src="img/mac-light-confirm.png" width="940" height="580" alt="The question before two ticked files go to the Trash" loading="lazy"></picture>
+<p>Files that iCloud keeps go from your other devices too. The list leaves out the Library, hidden folders, and files inside apps and photo libraries. This has been tested with made-up files only, so please do not use it on files that you need.</p>
+</section>
+
+<section id="back"><h2>Get files back</h2>
+<p>Open the Trash, select the file, and choose <b>Put Back</b> in the File menu. If that is not there, drag the file out. Once the Trash is emptied, the file is gone.</p>
+</section>
+
+<section id="keys"><h2>Keys</h2>
+<div class="tab"><table>
+<tr><td><kbd>Cmd 1</kbd> to <kbd>Cmd 4</kbd></td><td>Biggest Files, Folders, Clear Space, Not Counted</td></tr>
+<tr><td><kbd>Cmd 5</kbd> to <kbd>Cmd 9</kbd></td><td>the five parts of the ring</td></tr>
+<tr><td><kbd>Cmd ↓</kbd></td><td>open the folder</td></tr>
+<tr><td><kbd>Cmd ↑</kbd></td><td>back to the folder around it</td></tr>
+<tr><td><kbd>Shift Cmd R</kbd></td><td>show in Finder</td></tr>
+</table></div>
+</section>
+
+<section id="limits"><h2>What it does not do</h2>
+<ul>
+  <li>It has no buttons that clear caches and the like, unlike Idam for Windows.</li>
+  <li>It does not read disks in the network.</li>
+  <li>It does not look for new versions. Look at the <a href="mac.html">page of the trial</a> now and then.</li>
+</ul>
+<h3>What has not been tested</h3>
+<p>Any real Mac in daily use: a full disk, the questions of macOS, a real USB stick, moving through the list with the arrow keys, and VoiceOver. Please <a href="mac.html#tell">tell us how it went</a>.</p>
+</section>
+
+<section id="remove"><h2>Remove it</h2>
+<p>Move Idam to the Trash. It saves no settings of its own. If you gave it Full Disk Access, you can also take it off that list in System Settings.</p>
+</section>
+</div></div>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam for the Mac, trial.</p>
+</div></footer>
+</body>
+</html>

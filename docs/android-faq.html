@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idam for Android: questions and answers</title>
+<meta name="description" content="Answers about the Android trial of Idam and Idam AI: safety, privacy, what the numbers mean, and the app.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="note.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="android.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="android.html">Android trial</a> <a href="android-guide.html">User guide</a> <a href="android-faq.html" aria-current="page">FAQ</a> <a href="index.html">Idam for Windows</a></nav>
+</div></header>
+<main>
+<div class="head"><div class="in"><h1>Questions about the Android trial</h1><p>About safety, privacy, what the numbers mean, and the app.</p></div></div>
+<div class="in body"><div class="text">
+<section><h2>Safety</h2>
+<h3 id="safe">Can it delete my photos?</h3>
+<p>It can move files that you ticked to Android's trash, after a review and a question. You can restore them for about 30 days. It does nothing by itself. Still, please keep a copy of photos and videos that matter to you: this is a trial.</p>
+<h3 id="warn">Why does Android warn me?</h3>
+<p>Because the app does not come from a store. Android asks you to allow the browser to install it, and may show a warning of its own. <a href="android-guide.html#get">The guide</a> shows the steps.</p>
+<h3 id="same">How do I know that the download is the right one?</h3>
+<p>The SHA-256 of both files is on the <a href="https://github.com/titusjose/idam/releases/tag/android-trial-1">release page</a>. An update installs over the app only if it is signed with the same key.</p>
+</section>
+<section><h2>Privacy</h2>
+<h3 id="access">Why does it need access to all files?</h3>
+<p>To add up what fills the phone, it has to see the names and sizes of all files in shared storage. It also reads pictures, to show them small, and files of the same size, to find exact copies.</p>
+<h3 id="net">Does it send anything?</h3>
+<p>Idam: nothing. It has no permission for the internet. Idam AI has none either, but if you turn its AI on, Google's ML Kit sends Google figures on its use, such as speed and errors. Your files and the descriptions stay on the phone.</p>
+<h3 id="places">How does it know places?</h3>
+<p>From the location that the camera stored in your photos and videos, and only after you allow it. Idam looks up no names: you can give a place a name yourself.</p>
+</section>
+<section><h2>The numbers</h2>
+<h3 id="free">I moved files to the trash. Why is there no more free space?</h3>
+<p>They still take up space there. Empty the trash, or wait about 30 days. Until then the scan still counts them.</p>
+<h3 id="apps">Why can I not look into "Android and apps"?</h3>
+<p>Android keeps these files closed to all other apps. Idam works out their size from the total. Android's own storage page shows them app by app.</p>
+<h3 id="age">What does "Over 1 year" go by?</h3>
+<p>By when a photo or video was taken, or else when the file was last changed. Android does not tell Idam when a file was last opened.</p>
+</section>
+<section><h2>The app</h2>
+<h3 id="which">Idam or Idam AI?</h3>
+<p>Idam is the small one, at 410 KB, and does all but the descriptions. Idam AI has 1.1 MB and is of use only on phones with Android's own AI. You can install both.</p>
+<h3 id="old">Does it run on my phone?</h3>
+<p>It is made for 64-bit phones with Android 11 or later. It has been tried on Android 17 only.</p>
+<h3 id="back">Does it work in the background?</h3>
+<p>No, but for the widget, which Android renews about once a day. The scan and the AI work while you use the app.</p>
+<h3 id="code">Is the source public?</h3>
+<p>Not for the Android app. The app itself is free, under the <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>.</p>
+<h3 id="bug">Where do I report a problem?</h3>
+<p>On the <a href="https://github.com/titusjose/idam/issues">issues page</a> of the project. Say that it is about Android. You need a GitHub account. The page is public, and pictures of your phone can show private photos, names and places, so check them first.</p>
+</section>
+</div></div>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam for Android, trial.</p>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idam for the Mac: questions and answers</title>
+<meta name="description" content="Answers about the Mac trial of Idam: safety, permissions, what the numbers mean, and the app.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="note.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="mac.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="mac.html">Mac trial</a> <a href="mac-guide.html">User guide</a> <a href="mac-faq.html" aria-current="page">FAQ</a> <a href="https://github.com/titusjose/idam/tree/macos/mac">Source</a> <a href="index.html">Idam for Windows</a></nav>
+</div></header>
+<main>
+<div class="head"><div class="in"><h1>Questions about the Mac trial</h1><p>About safety, permissions, what the numbers mean, and the app.</p></div></div>
+<div class="in body"><div class="text">
+<section><h2>Safety</h2>
+<h3 id="safe">Can it delete anything?</h3>
+<p>One thing only: files that you tick in <b>Biggest Files</b> go to the Trash, after a question. Nothing else in the app changes a file. Until you empty the Trash, you can take them out again.</p>
+<h3 id="warn">Why does macOS refuse to open it?</h3>
+<p>The trial is not signed with Apple, which needs a paid membership. So macOS cannot tell who made it, and leaves the choice to you. <a href="mac-guide.html#open">The guide</a> shows the steps.</p>
+<h3 id="same">How do I know that the download is the right one?</h3>
+<p>Its SHA-256 is on the <a href="https://github.com/titusjose/idam/releases/tag/mac-trial-1">release page</a>. Compare it with what Terminal says, in the folder with the zip:</p>
+<p><code>shasum -a 256 Idam-mac-trial.zip</code></p>
+<h3 id="net">Does it send anything?</h3>
+<p>No. It has no network code. <b>Home Page</b> in the About window opens your browser, and that is all. The <a href="https://github.com/titusjose/idam/tree/macos/mac">source</a> is public.</p>
+</section>
+<section><h2>Permissions</h2>
+<h3 id="full">Do I have to give it Full Disk Access?</h3>
+<p>No. Without it, Idam reads what macOS lets it read, and counts the rest as one sum. With it, more folders are shown one by one.</p>
+<h3 id="cloud">Does a scan download my files from iCloud?</h3>
+<p>It is made not to: folders that are only in iCloud are left alone.</p>
+</section>
+<section><h2>The numbers</h2>
+<h3 id="free">Why does the Finder show more free space?</h3>
+<p>The Finder adds what macOS could free by itself. Idam shows what is free right now.</p>
+<h3 id="closed">What is "macOS itself and what is closed"?</h3>
+<p>Space that is in use, but that no readable file explains: the sealed system, its swap files, snapshots of Time Machine, and folders that Idam may not read. It is worked out from the disk's total.</p>
+<h3 id="same-size">Why did the free space not grow after I moved files?</h3>
+<p>They are in the Trash and still take up space. Empty the Trash. Snapshots of Time Machine can hold the space a little longer.</p>
+<h3 id="units">Is 1 GB the same as in the Finder?</h3>
+<p>Yes, 1,000,000,000 bytes. Idam for Windows counts as Windows does, so its numbers are a little smaller for the same file.</p>
+</section>
+<section><h2>The app</h2>
+<h3 id="old">Does it run on a Mac with an Intel chip, or on macOS 14?</h3>
+<p>No. It needs an Apple chip and macOS 15 or later.</p>
+<h3 id="tested">How well is it tested?</h3>
+<p>Every version is tested on GitHub's Macs, with made-up files. Nobody has told us yet how it does on a real Mac.</p>
+<h3 id="buttons">Will it get buttons that clear things?</h3>
+<p>Only after it has been tried on real Macs.</p>
+<h3 id="bug">Where do I report a problem?</h3>
+<p>On the <a href="https://github.com/titusjose/idam/issues">issues page</a> of the project. You need a GitHub account. The page is public, and pictures of a real disk can show private names, so check them first.</p>
+</section>
+</div></div>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam for the Mac, trial.</p>
+</div></footer>
+</body>
+</html>

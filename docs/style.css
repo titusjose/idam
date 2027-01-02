@@ -115,5 +115,7 @@ footer a { color: #D3E6FF; }
 .phone { width: min(20rem, 100%); margin-inline: auto; }
 .phone img { width: 100%; }
 img.phone, .phone img { border-radius: 1rem; }
+.text .phone { display: block; margin-block: 1.4rem; }
+.more { margin-top: 1rem; }
 .plain { padding-left: 1.2rem; }
 .plain li { margin-top: .5rem; }
