@@ -1,0 +1,132 @@
+/// The lines of the views besides the biggest files: what is in a folder, what is in a part, and how the sum is made up.
+namespace mac
+
+/// What a line is: a folder to go into, the files directly in a folder, its small folders together, what no folder
+/// explains, a line of the sum, a folder that stayed closed, a number of things.
+pub const FOLDER_ROW: u32 = 0
+pub const LOOSE: u32 = 1
+pub const SMALL: u32 = 2
+pub const REST: u32 = 3
+pub const SUM: u32 = 4
+pub const CLOSED: u32 = 5
+pub const NUMBER: u32 = 6
+/// `id`: the folder it is, or is in. `path`: only of a folder that stayed closed, which is not in the tree.
+pub struct Row { kind: u32, id: u32 = 0, size: u64 = 0, files: u64 = 0, name: str, note: str = "", path: str = "" }
+/// The biggest first. A sort of the library's would make the app larger.
+fn put_row(mut all: Vec<Row>, move r: Row) {
+    let k = all.len()
+    while k > 0 && all[k - 1].size < r.size { k -= 1 }
+    all.insert(k, r) catch { _ => () }
+}
+fn rest_row(size: u64) -> Row { Row { kind: REST, size, name: "macOS itself and what is closed", note: "Its sealed part, swap, snapshots; worked out from the total" } }
+/// What is used, as macOS says; and what of it the scan did not find.
+fn Page.used(p: Page) -> u64 { p.sums[0] + p.sums[1] + p.sums[2] + p.sums[3] }
+fn Page.rest(p: Page) -> u64 { let found = p.tree.nodes[0].size; if p.used() > found { p.used() - found } else { 0 } }
+
+/// What is in a folder: its lines add up to its size, at the top to what is used.
+pub fn Page.inside(p: Page, id: u32) -> Vec<Row> {
+    let out: Vec<Row> = []
+    if id.to_u64() >= p.tree.nodes.len() { return out }
+    for i in 1..p.tree.nodes.len() {
+        let n = p.tree.nodes[i]
+        if n.up == id { put_row(mut out, Row { kind: FOLDER_ROW, id: i.to_u32(), size: n.size, files: n.files, name: core.plain(n.name) }) }
+    }
+    let n = p.tree.nodes[id.to_u64()]
+    if n.own_files > 0 { put_row(mut out, Row { kind: LOOSE, id, size: n.own, files: n.own_files, name: "Files in this folder" }) }
+    if n.small_count > 0 { put_row(mut out, Row { kind: SMALL, id, size: n.small, files: n.small_count, name: "Small folders" }) }
+    if id == 0 && p.rest() > 0 { put_row(mut out, rest_row(p.rest())) }
+    out
+}
+/// What is in a part: folders at the top, of a home, of its Library and of its caches, without what other lines count.
+/// They add up to the part.
+pub fn Page.in_part(p: Page, n: u64) -> Vec<Row> {
+    let out: Vec<Row> = []
+    if n > 3 || p.sums.is_empty() { return out }
+    let nodes = p.tree.nodes.len()
+    let line: Vec<u32> = Vec.filled(nodes, 0u32)               // the folder whose line this one is in
+    let caches: Vec<bool> = Vec.filled(nodes, false)
+    let sum: Vec<u64> = Vec.filled(nodes, 0u64)
+    for i in 0..nodes {
+        let k = p.tree.nodes[i]
+        if i > 0 {
+            let up = k.up.to_u64()
+            let starts = match p.places[up].at { .In { .. } => false, _ => true }
+            caches[i] = starts && p.places[i].at == At.In { p: .Safe }
+            line[i] = if starts || caches[up] { i.to_u32() } else { line[up] }
+        }
+        sum[line[i].to_u64()] += k.own + k.small
+    }
+    let all: Vec<Row> = []
+    for i in 0..nodes {
+        if sum[i] == 0 || part(p.places[i].at).nth() != n { continue }
+        let k = p.tree.nodes[i]
+        let files = k.size == sum[i]
+        put_row(mut all, Row { kind: if files { FOLDER_ROW } else { LOOSE }, id: i.to_u32(), size: sum[i], files: k.files, name: if i == 0 { "Files outside folders" } else { core.plain(k.name) } })
+    }
+    let room = p.sums[n]
+    for r in all {
+        let size = std.num.min(r.size, room)
+        room -= size
+        if size > 0 { out.push(Row { size, ..r.clone() }) }
+    }
+    if n == 3 && room > 0 { put_row(mut out, rest_row(room)) }
+    out
+}
+/// How the sum is made up, and what could not be read.
+pub fn Page.missing(p: Page) -> Vec<Row> {
+    let out: Vec<Row> = []
+    if p.sums.is_empty() { return out }
+    let found = p.tree.nodes[0].size
+    out.push(Row { kind: SUM, size: found, name: "Files and folders found", note: "Each file once" })
+    if p.rest() > 0 { out.push(Row { kind: SUM, ..rest_row(p.rest()) }) }
+    if found > p.used() { out.push(Row { kind: SUM, size: found - p.used(), name: "Counted twice, and taken off", note: "Copies that share their space" }) }
+    out.push(Row { kind: SUM, size: p.used(), name: "Used, as macOS says", note: "At the time of the scan" })
+    for (n, name, note) in [(p.tree.links, "Links and other disks", "Not followed: they lead elsewhere"), (p.tree.again, "Further names of files", "Hard links, counted once"), (p.tree.skipped_count, "Folders that could not be read", "Full Disk Access opens most of them")] { if n > 0 { out.push(Row { kind: NUMBER, files: n, name: name.clone(), note: note.clone() }) } }
+    for s in p.tree.skipped {
+        let path = core.plain(s.path)
+        let names = std.text.split(path, "/")
+        out.push(Row { kind: CLOSED, name: names[names.len() - 1].clone(), note: match s.why { 1 | 13 => "Closed to Idam", 5 => "Could not be read", _ => "Error ${s.why}" }, path })
+    }
+    out
+}
+/// Path of a line, where it has one.
+pub fn Page.path_of(p: Page, r: Row) -> str { match r.kind { 0 | 1 => core.plain(path_of(p.tree.nodes, r.id)), 5 => r.path.clone(), _ => "" } }
+
+/// The folders of a path below the disk, from the top, as far as the tree knows them.
+fn Page.walk(p: Page, names: Vec<str>) -> Vec<u32> {
+    let out: Vec<u32> = [0]
+    for name in names {
+        let up = out[out.len() - 1]
+        let kid = core.NONE
+        for i in 1..p.tree.nodes.len() { if p.tree.nodes[i].up == up && core.plain(p.tree.nodes[i].name) == name { kid = i.to_u32(); break } }
+        if kid == core.NONE { break }
+        out.push(kid)
+    }
+    out
+}
+/// Takes a file out of its folder and puts it into the Trash of `home`, or of the home that it was in.
+fn Page.moved(mut p: Page, f: core.Big, home: str) {
+    let names = std.text.split(core.plain(f.path[p.root..f.path.len()]), "/").filter { n => !n.is_empty() }
+    if names.is_empty() { return }
+    let folders = names[0..names.len() - 1].to_vec()
+    let from = p.walk(folders)
+    let to = p.walk(std.text.split(home, "/").filter { n => !n.is_empty() })
+    if to.len() != 3 { to = from.clone(); to.truncate(3) }
+    if to.len() != 3 || p.places[to[2].to_u64()].at != At.Home { return }
+    let bin = to.clone()
+    let trash = core.NONE
+    for i in 1..p.tree.nodes.len() { if p.tree.nodes[i].up == to[2] && is(p.tree.nodes[i].name, ".Trash") { trash = i.to_u32() } }
+    if trash == core.NONE {
+        trash = p.tree.nodes.len().to_u32()
+        p.tree.nodes.push(core.Node { up: to[2], name: core.wide(".Trash"), left: 0 })
+        p.places.push(into(p.places[to[2].to_u64()], core.wide(".Trash")))
+    }
+    bin.push(trash)
+    let size = f.size
+    for i in from { p.tree.nodes[i.to_u64()].size -= size; p.tree.nodes[i.to_u64()].files -= 1 }
+    let last = from[from.len() - 1].to_u64()
+    if from.len() == folders.len() + 1 { p.tree.nodes[last].own -= size; p.tree.nodes[last].own_files -= 1 } else { p.tree.nodes[last].small -= size }
+    for i in bin { p.tree.nodes[i.to_u64()].size += size; p.tree.nodes[i.to_u64()].files += 1 }
+    p.tree.nodes[trash.to_u64()].own += size
+    p.tree.nodes[trash.to_u64()].own_files += 1
+}

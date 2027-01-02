@@ -1,11 +1,12 @@
 # Idam for the Mac: a trial
 
-On the branch `macos` only, apart from the Windows app. Scans the disk, shows the ring, and moves ticked files to the Trash after a question. Nothing else yet: no clearing, no folders to look around in, no release.
+On the branch `macos` only, apart from the Windows app. Scans the disk, shows the ring, shows folders, parts and how the sum is made up, and moves ticked files to the Trash after a question. No clearing yet, no release.
 
 | File | What |
 |---|---|
 | `scan.blood` | Reads folders with `getattrlistbulk`: names and sizes of many files in one call. Cannot write |
 | `page.blood` | Whose a folder is, the five parts, which files may be listed for the Trash |
+| `rows.blood` | The lines of the views besides the biggest files. They always add up: a folder's to the folder, a part's to the part |
 | `calls.blood` | The functions for the shell; Blood makes `idam.h` from them |
 | `shell.m` | The window, all AppKit: sidebar with logo and ring, table, sheet. `move` is the only place that changes files |
 | `drive.m` | Test: the app's source with a hand that presses the buttons. Not in the app |
@@ -21,6 +22,8 @@ On the branch `macos` only, apart from the Windows app. Scans the disk, shows th
 - What is used but was not found (sealed system, swap, snapshots, closed folders) counts under "macOS and apps". Copies made by the Finder share their space; they count once each, and never beyond what is used.
 - Listed for the Trash: one's own files and Downloads. Not: the Library, hidden folders, files inside packages (Photos library, .app, .key).
 - Free space is what `df` says. The Finder shows more, as it adds what macOS could free by itself.
+- One table serves all views (`view` in `shell.m`); `idam_show` makes the lines, and they stay until the next call. Double click or Cmd+Down opens, Cmd+Up goes up, as in the Finder; Cmd+1 to 8 are the views and parts.
+- A file that went to the Trash moves in the tree too, so the sums hold without a new scan.
 - Sizes count as in the Finder: 1 GB is 1,000,000,000 bytes.
 
 ## Building from Windows

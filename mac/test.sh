@@ -9,10 +9,12 @@ bash mac/make.sh "$D"
 sums() { (cd "$D" && find . -type f -not -path './Users/tester/Documents/closed/*' -exec shasum -a 256 {} + | sort -k 2); }
 # an independent count: each file once, whatever its names
 read -r FILES BYTES < <(find "$D" -type f -exec stat -f '%i %b' {} + 2>/dev/null | sort -u | awk '{n++; b += $2 * 512} END {print n, b}')
+HOME_BYTES=$(find "$D/Users/tester" -type f -exec stat -f '%i %b' {} + 2>/dev/null | sort -u | awk '{b += $2 * 512} END {print b}')
 sums > "$T/before" 2>/dev/null
 "$OUT/drive" --practice "$D" --out "$PICS" > "$T/log" 2>&1 || wrong "the window"
 cat "$T/log"
 grep -q "^found $FILES files $BYTES bytes 1 closed" "$T/log" && echo "ok     find counts the same: $FILES files, $BYTES bytes" || wrong "find counts $FILES files, $BYTES bytes, 1 closed folder"
+grep -q "^folder tester $HOME_BYTES bytes" "$T/log" && echo "ok     find counts the same in the folder tester: $HOME_BYTES bytes" || wrong "find counts $HOME_BYTES bytes in the folder tester"
 sed "s|^.*/disk/||" "$PICS/list.txt" > "$T/list"; rm -f "$PICS/list.txt"
 for no in photoslibrary .key/ .git Library .cache .ssh .Trash Applications private closed/ .practice 'film link'; do grep -qF -- "$no" "$T/list" && wrong "offered for the Trash: $no"; done
 head -4 "$T/list"

@@ -12,6 +12,10 @@ static NSString *root = DATA;
 static BOOL practice;                                  // --practice FOLDER: a made-up disk, which has a file .practice
 static uint64_t handle;
 static BOOL ready, busy;
+enum { FILES, FOLDERS, SUM, PART };                    // the views; PART is what a press on the ring opens
+static int view;
+static uint32_t at;                                    // the folder or the part that is shown
+static uint64_t lines;                                 // of the view, but for FILES
 static uint64_t total, space_free, files, bytes, closed;    // what the scan has found so far
 
 static NSColor *ink(uint32_t c) { return [NSColor colorWithSRGBRed:(c >> 16 & 255) / 255.0 green:(c >> 8 & 255) / 255.0 blue:(c & 255) / 255.0 alpha:(c >> 24) / 255.0]; }
@@ -20,15 +24,18 @@ static NSString *count(uint64_t n) { return [NSNumberFormatter localizedStringFr
 static NSString *of_files(uint64_t n) { return [count(n) stringByAppendingString:n == 1 ? @" file" : @" files"]; }
 static NSString *text(const uint8_t *b, uint64_t n) { return [[NSString alloc] initWithBytes:b length:n encoding:NSUTF8StringEncoding] ?: @""; }
 static NSString *part_text(uint64_t n, int about) { uint8_t b[256]; return text(b, idam_part_text(n, about, b, sizeof b)); }
+static NSString *known(NSString *p) { return [p isEqual:DATA] ? @"/" : [p hasPrefix:DATA @"/"] ? [p substringFromIndex:DATA.length] : p; }
 /// Path of file `n` of the list as people know it: /Users, not /System/Volumes/Data/Users.
 static NSString *file_at(NSUInteger n, uint64_t *size) {
     uint8_t b[8192];
-    NSString *p = text(b, idam_file(handle, n, size, b, sizeof b));
-    return [p hasPrefix:DATA @"/"] ? [p substringFromIndex:DATA.length] : p;
+    return known(text(b, idam_file(handle, n, size, b, sizeof b)));
 }
+static NSString *row_text(NSUInteger n, uint32_t what) { uint8_t b[8192]; return text(b, idam_row_text(handle, n, what, b, sizeof b)); }
+static NSString *folder(uint32_t id, uint64_t *size, uint32_t *up) { uint8_t b[2048]; return text(b, idam_folder(handle, id, size, up, b, sizeof b)); }
 
 /// The logo, the ring and its five parts.
 @interface Ring : NSView
+@property (copy) void (^pressed)(int part);
 @end
 @implementation Ring
 - (BOOL)isFlipped { return YES; }
@@ -38,6 +45,19 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     double w = [s sizeWithAttributes:look].width;
     [s drawAtPoint:NSMakePoint(side < 0 ? x : side ? x - w : x - w / 2, y) withAttributes:look];
 }
+// where the ring and its list are: R the ring's radius, HOLE that of its hole, LINE the height of a line of the list
+enum { R = 92, HOLE = 60, LINE = 40 };
+- (double)middle { return self.safeAreaInsets.top + 8 + 76 + R; }
+/// The part at this place, -1 for none.
+- (int)part_at:(NSPoint)p {
+    double y = [self middle], dx = p.x - NSMidX(self.bounds), dy = p.y - y, far = hypot(dx, dy), turn = atan2(dx, -dy) / (2 * M_PI), from, to;
+    if (turn < 0) turn += 1;
+    for (int n = 0; far >= HOLE && far <= R && n < 5; n++) if (idam_part(handle, (uint64_t)n, &from, &to) && turn >= from && turn < to) return n;
+    int n = (int)floor((p.y - (y + R + 20)) / LINE);
+    return n >= 0 && n < 5 && p.x >= 16 && p.x <= NSMaxX(self.bounds) - 16 ? n : -1;
+}
+- (void)mouseDown:(NSEvent *)e { }
+- (void)mouseUp:(NSEvent *)e { int n = ready ? [self part_at:[self convertPoint:e.locationInWindow fromView:nil]] : -1; if (n >= 0) self.pressed(n); }
 - (void)drawRect:(NSRect)dirty {
     int dark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
     double top = self.safeAreaInsets.top + 8, mid = NSMidX(self.bounds), left = 24, right = NSMaxX(self.bounds) - 24;
@@ -51,7 +71,8 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
             [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(left + i * 5.0, top + j * 5.0, 4.35, 4.35) xRadius:0.65 yRadius:0.65] fill];
         }
     }
-    double y = top + 76 + 92, r = 92, hole = 60, gap = 1.5;
+    double y = [self middle], r = R, hole = HOLE, gap = 1.5;
+    int shown = ready && view == PART ? (int)at : -1;      // the others step back
     if (!ready) { [ink(idam_ink(4, dark)) setFill]; NSBezierPath *p = [NSBezierPath bezierPath]; [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:r startAngle:0 endAngle:360]; [p closePath]; [p moveToPoint:NSMakePoint(mid + hole, y)]; [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:hole startAngle:360 endAngle:0 clockwise:YES]; [p closePath]; p.windingRule = NSWindingRuleEvenOdd; [p fill]; }
     for (uint64_t n = 0; ready && n < 5; n++) {
         double from = 0, to = 0;
@@ -63,7 +84,7 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
         [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:r startAngle:a + o endAngle:b - o clockwise:NO];
         [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:hole startAngle:b - i endAngle:a + i clockwise:YES];
         [p closePath];
-        [ink(idam_ink(n, dark)) setFill];
+        [(shown >= 0 && shown != (int)n ? [ink(idam_ink(n, dark)) colorWithAlphaComponent:0.35] : ink(idam_ink(n, dark))) setFill];
         [p fill];
     }
     NSFont *small = [NSFont systemFontOfSize:NSFont.smallSystemFontSize], *body = [NSFont systemFontOfSize:NSFont.systemFontSize];
@@ -72,8 +93,9 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
         say(ready ? [@"used of " stringByAppendingString:amount(total)] : of_files(files), mid, y + 6, 0, small, NSColor.secondaryLabelColor);
     }
     y += r + 24;
-    for (uint64_t n = 0; n < 5; n++, y += 40) {
+    for (uint64_t n = 0; n < 5; n++, y += LINE) {
         double a, b;
+        if (shown == (int)n) { [NSColor.quaternaryLabelColor setFill]; [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(left - 8, y - 4, right - left + 16, LINE) xRadius:6 yRadius:6] fill]; }
         [ink(idam_ink(n, dark)) setFill];
         [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(left, y + 3, 11, 11) xRadius:3 yRadius:3] fill];
         say(part_text(n, 0), left + 20, y, -1, body, NSColor.labelColor);
@@ -92,11 +114,25 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
 }
 @end
 
-@interface Idam : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
+/// The second column: the folder that something is in, or what is inside.
+static NSString *row_note(NSInteger r, uint32_t kind, uint64_t size, uint64_t n, NSString *path) {
+    if (view == FILES || view == PART) { if (path.length) return path.stringByDeletingLastPathComponent.stringByAbbreviatingWithTildeInPath; }
+    if (view == FOLDERS && kind < 3) {
+        uint64_t whole = 0;
+        uint32_t up;
+        folder(at, &whole, &up);
+        if (!at) whole = total - space_free;
+        return [NSString stringWithFormat:@"%.0f %%, %@", whole ? size * 100.0 / whole : 0, kind == 2 ? [count(n) stringByAppendingString:n == 1 ? @" folder" : @" folders"] : of_files(n)];
+    }
+    return row_text((NSUInteger)r, 1);
+}
+@interface Idam : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation>
 @property NSWindow *window;
 @property Ring *ring;
 @property NSTableView *table;
 @property NSTextField *note;
+@property NSSegmentedControl *views;
+@property NSPathControl *crumbs;                       // the folder that is shown, and those above it
 @property NSButton *scanButton, *trashButton, *allowButton;
 @property NSMutableIndexSet *ticked;
 @end
@@ -104,11 +140,17 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     self.ticked = [NSMutableIndexSet indexSet];
     self.ring = [Ring new];
+    __weak Idam *me = self;
+    self.ring.pressed = ^(int n) { if (view == PART && at == (uint32_t)n) [me show:FILES at:0]; else [me show:PART at:(uint32_t)n]; };     // once more: back
     self.table = [NSTableView new];
     self.table.rowHeight = 28;
     self.table.allowsColumnReordering = NO;
     self.table.columnAutoresizingStyle = NSTableViewUniformColumnAutoresizingStyle;
-    self.table.selectionHighlightStyle = NSTableViewSelectionHighlightStyleNone;
+    self.table.target = self;
+    self.table.doubleAction = @selector(twice:);
+    self.table.menu = [NSMenu new];
+    [self.table.menu addItemWithTitle:@"Open Folder" action:@selector(enter:) keyEquivalent:@""];
+    [self.table.menu addItemWithTitle:@"Show in Finder" action:@selector(reveal:) keyEquivalent:@""];
     for (NSArray *c in @[@[@"on", @"", @26], @[@"name", @"Biggest files", @230], @[@"where", @"Folder", @230], @[@"size", @"Size", @80]]) {
         NSTableColumn *t = [[NSTableColumn alloc] initWithIdentifier:c[0]];
         t.title = c[1];
@@ -134,11 +176,24 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     self.scanButton.keyEquivalent = @"\r";
     self.trashButton = [NSButton buttonWithTitle:@"Move to Trash…" target:self action:@selector(trash:)];
     self.trashButton.enabled = NO;
+    self.views = [NSSegmentedControl segmentedControlWithLabels:@[@"Biggest Files", @"Folders", @"Not Counted"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(segment:)];
+    self.views.selectedSegment = 0;
+    self.views.enabled = NO;
+    self.crumbs = [NSPathControl new];
+    self.crumbs.target = self;
+    self.crumbs.action = @selector(crumb:);
+    self.crumbs.hidden = YES;
+    [self.crumbs setContentCompressionResistancePriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [self.crumbs setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSView *fill = [NSView new];                           // takes the room that the path leaves
+    [fill setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSStackView *head = [NSStackView stackViewWithViews:@[self.views, self.crumbs, fill]];
     NSStackView *bar = [NSStackView stackViewWithViews:@[self.note, self.allowButton, self.trashButton, self.scanButton]];
     NSView *page = [NSView new];
-    for (NSView *v in @[scroll, bar]) { v.translatesAutoresizingMaskIntoConstraints = NO; [page addSubview:v]; }
+    for (NSView *v in @[head, scroll, bar]) { v.translatesAutoresizingMaskIntoConstraints = NO; [page addSubview:v]; }
     [NSLayoutConstraint activateConstraints:@[
-        [scroll.topAnchor constraintEqualToAnchor:page.safeAreaLayoutGuide.topAnchor], [scroll.leadingAnchor constraintEqualToAnchor:page.leadingAnchor], [scroll.trailingAnchor constraintEqualToAnchor:page.trailingAnchor],
+        [head.topAnchor constraintEqualToAnchor:page.safeAreaLayoutGuide.topAnchor constant:8], [head.leadingAnchor constraintEqualToAnchor:page.leadingAnchor constant:16], [head.trailingAnchor constraintEqualToAnchor:page.trailingAnchor constant:-16],
+        [scroll.topAnchor constraintEqualToAnchor:head.bottomAnchor constant:8], [scroll.leadingAnchor constraintEqualToAnchor:page.leadingAnchor], [scroll.trailingAnchor constraintEqualToAnchor:page.trailingAnchor],
         [bar.topAnchor constraintEqualToAnchor:scroll.bottomAnchor constant:12], [bar.leadingAnchor constraintEqualToAnchor:page.leadingAnchor constant:16], [bar.trailingAnchor constraintEqualToAnchor:page.trailingAnchor constant:-16], [bar.bottomAnchor constraintEqualToAnchor:page.bottomAnchor constant:-12],
         [page.widthAnchor constraintGreaterThanOrEqualToConstant:480]]];
     NSSplitViewController *split = [NSSplitViewController new];
@@ -170,7 +225,8 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
     ready = NO;
     files = bytes = closed = 0;
     [self.ticked removeAllIndexes];
-    [self.table reloadData];
+    view = FILES;
+    [self lay_out];
     if (handle) idam_close(handle);
     NSData *where = [root dataUsingEncoding:NSUTF8StringEncoding];
     uint64_t h = handle = idam_open(where.bytes, where.length);
@@ -194,12 +250,87 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
         });
     });
 }
+/// Another view: `n` is the folder or the part.
+- (void)show:(int)v at:(uint32_t)n {
+    if (!ready || self.window.attachedSheet) return;
+    view = v;
+    at = n;
+    lines = v == FILES ? 0 : idam_show(handle, (uint32_t)v, n);
+    [self lay_out];
+    [self renew];
+    if (self.table.numberOfRows) [self.table scrollRowToVisible:0];
+}
+/// The columns and the path follow the view.
+- (void)lay_out {
+    NSArray *of = @[@[@"Biggest files", @"Folder"], @[@"Name", @"Inside"], @[@"How the sum is made up", @""], @[@"Name", @"Folder"]][(NSUInteger)view], *columns = self.table.tableColumns;
+    ((NSTableColumn *)columns[0]).hidden = view != FILES;
+    for (NSUInteger i = 0; i < 2; i++) ((NSTableColumn *)columns[i + 1]).title = of[i];
+    [self.table sizeToFit];
+    [self.table deselectAll:nil];
+    [self.table reloadData];
+    for (NSInteger i = 0; i < 3; i++) [self.views setSelected:i == view forSegment:i];
+    self.crumbs.hidden = view != FOLDERS;
+    if (view != FOLDERS) return;
+    NSMutableArray *path = [NSMutableArray array];
+    for (uint32_t id = at, up = 0;; id = up) {
+        uint64_t size;
+        NSPathControlItem *i = [NSPathControlItem new];
+        i.title = folder(id, &size, &up);
+        if (!id) i.title = practice ? @"Made-up disk" : [NSFileManager.defaultManager displayNameAtPath:@"/"];
+        [path insertObject:i atIndex:0];
+        if (!id) break;
+    }
+    self.crumbs.pathItems = path;
+}
+- (void)segment:(id)sender { [self show:(int)self.views.selectedSegment at:0]; }
+- (void)crumb:(id)sender {
+    NSUInteger n = [self.crumbs.pathItems indexOfObject:self.crumbs.clickedPathItem];
+    if (n == NSNotFound) return;
+    uint32_t id = at;
+    uint64_t size;
+    for (NSUInteger k = self.crumbs.pathItems.count - 1; k > n; k--) folder(id, &size, &id);
+    [self show:FOLDERS at:id];
+}
+/// The line that a command is for: under the mouse in the table's own menu, else the chosen one.
+- (NSInteger)line { return self.table.clickedRow >= 0 ? self.table.clickedRow : self.table.selectedRow; }
+- (BOOL)can_enter:(NSInteger)r { uint32_t id; uint64_t a, b; if (!ready || r < 0 || view == FILES) return NO; uint32_t kind = idam_row(handle, (uint64_t)r, &id, &a, &b); return kind == 0 || (kind == 3 && view != SUM) || (kind == 1 && view == PART); }
+- (NSString *)path_of:(NSInteger)r {
+    uint64_t size;
+    if (!ready || r < 0 || r >= self.table.numberOfRows) return nil;
+    NSString *p = view == FILES ? file_at((NSUInteger)r, &size) : known(row_text((NSUInteger)r, 2));
+    return p.length ? p : nil;
+}
+- (void)enter:(id)sender {
+    NSInteger r = [self line];
+    if (![self can_enter:r]) return;
+    uint32_t id;
+    uint64_t a, b;
+    if (idam_row(handle, (uint64_t)r, &id, &a, &b) == 3) [self show:SUM at:0]; else [self show:FOLDERS at:id];
+}
+- (void)twice:(id)sender { if (self.table.clickedRow < 0) return; if ([self can_enter:self.table.clickedRow]) [self enter:sender]; else [self reveal:sender]; }
+- (void)leave:(id)sender { uint32_t up; uint64_t size; if (view != FOLDERS || !at) return; folder(at, &size, &up); [self show:FOLDERS at:up]; }
+- (void)reveal:(id)sender { NSString *p = [self path_of:[self line]]; if (p) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:p]]]; }
+- (void)go:(NSMenuItem *)i { if (i.tag < 3) [self show:(int)i.tag at:0]; else [self show:PART at:(uint32_t)i.tag - 3]; }
+- (BOOL)validateMenuItem:(NSMenuItem *)i {
+    if (i.action == @selector(enter:)) return [self can_enter:[self line]];
+    if (i.action == @selector(reveal:)) return [self path_of:[self line]] != nil;
+    if (i.action == @selector(leave:)) return ready && view == FOLDERS && at;
+    if (i.action == @selector(go:)) { i.state = ready && (i.tag < 3 ? view == i.tag : view == PART && at == (uint32_t)i.tag - 3); return ready; }
+    return YES;
+}
 /// The note, the buttons and the ring follow what there is.
 - (void)renew {
     __block uint64_t sum = 0;
     [self.ticked enumerateIndexesUsingBlock:^(NSUInteger i, BOOL *stop) { uint64_t s = 0; file_at(i, &s); sum += s; }];
     self.note.stringValue = busy ? @"Reading…" : self.ticked.count ? [NSString stringWithFormat:@"%@ ticked, %@", count(self.ticked.count), amount(sum)]
         : closed ? [NSString stringWithFormat:@"%@. %@ %@ closed to Idam.", of_files(files), count(closed), closed == 1 ? @"folder is" : @"folders are"] : of_files(files);
+    uint64_t size = 0;
+    uint32_t up;
+    if (ready && view == FOLDERS) { folder(at, &size, &up); self.note.stringValue = [NSString stringWithFormat:@"%@ in %@", amount(at ? size : total - space_free), at ? @"this folder" : @"use"]; }
+    if (ready && view == SUM) self.note.stringValue = @"What makes up the space in use.";
+    if (ready && view == PART) self.note.stringValue = part_text(at, 1);
+    self.views.enabled = ready;
+    self.trashButton.hidden = view != FILES;
     self.allowButton.hidden = !ready || !closed || practice;
     self.scanButton.title = ready ? @"Scan Again" : @"Scan";
     self.scanButton.enabled = !busy;
@@ -208,10 +339,11 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
 }
 - (void)allow:(id)sender { [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"]]; }
 
-- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return ready ? (NSInteger)idam_files(handle) : 0; }
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return ready ? (NSInteger)(view == FILES ? idam_files(handle) : lines) : 0; }
 - (NSView *)tableView:(NSTableView *)t viewForTableColumn:(NSTableColumn *)c row:(NSInteger)r {
-    uint64_t size = 0;
-    NSString *path = file_at((NSUInteger)r, &size), *name = path.lastPathComponent;
+    uint64_t size = 0, n = 0;
+    uint32_t id = 0, kind = view == FILES ? 1 : idam_row(handle, (uint64_t)r, &id, &size, &n);
+    NSString *path = view == FILES ? file_at((NSUInteger)r, &size) : known(row_text((NSUInteger)r, 2)), *name = view == FILES ? path.lastPathComponent : row_text((NSUInteger)r, 0);
     if ([c.identifier isEqual:@"on"]) {
         NSButton *b = [t makeViewWithIdentifier:c.identifier owner:nil];
         if (!b) { b = [NSButton checkboxWithTitle:@"" target:self action:@selector(tick:)]; b.identifier = c.identifier; }
@@ -232,10 +364,21 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
         if ([c.identifier isEqual:@"size"]) { f.alignment = NSTextAlignmentRight; f.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular]; }
         [v addSubview:f];
         v.textField = f;
+        if ([c.identifier isEqual:@"name"]) {
+            NSImageView *i = [NSImageView new];
+            i.translatesAutoresizingMaskIntoConstraints = NO;
+            [v addSubview:i];
+            v.imageView = i;
+            [NSLayoutConstraint activateConstraints:@[[i.leadingAnchor constraintEqualToAnchor:v.leadingAnchor], [i.centerYAnchor constraintEqualToAnchor:v.centerYAnchor], [i.widthAnchor constraintEqualToConstant:20], [f.leadingAnchor constraintEqualToAnchor:i.trailingAnchor constant:6], [f.trailingAnchor constraintEqualToAnchor:v.trailingAnchor], [f.centerYAnchor constraintEqualToAnchor:v.centerYAnchor]]];
+        } else
         [NSLayoutConstraint activateConstraints:@[[f.leadingAnchor constraintEqualToAnchor:v.leadingAnchor], [f.trailingAnchor constraintEqualToAnchor:v.trailingAnchor], [f.centerYAnchor constraintEqualToAnchor:v.centerYAnchor]]];
     }
-    v.textField.stringValue = [c.identifier isEqual:@"name"] ? name : [c.identifier isEqual:@"size"] ? amount(size) : path.stringByDeletingLastPathComponent.stringByAbbreviatingWithTildeInPath;
-    v.toolTip = path;
+    if (view == PART && kind == 1) kind = 0;               // a folder too, less what other lines count
+    v.imageView.image = [NSImage imageWithSystemSymbolName:@[@"folder.fill", @"doc", @"square.stack", @"lock", @"sum", @"lock", @"number"][kind < 7 ? kind : 1] accessibilityDescription:nil];
+    v.imageView.contentTintColor = kind == 0 ? NSColor.controlAccentColor : NSColor.secondaryLabelColor;
+    NSString *note = row_note(r, kind, size, n, path);
+    v.textField.stringValue = [c.identifier isEqual:@"name"] ? name : [c.identifier isEqual:@"where"] ? note : kind == 5 ? @"" : kind == 6 ? count(n) : amount(size);
+    v.toolTip = path.length ? path : note;
     return v;
 }
 - (void)tick:(NSButton *)b {
@@ -257,6 +400,7 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
 }
 - (void)move {
     NSMutableArray *stay = [NSMutableArray array];
+    NSData *home = [NSHomeDirectory() dataUsingEncoding:NSUTF8StringEncoding];
     // from the last to the first, so that the numbers of the others hold
     [self.ticked enumerateIndexesWithOptions:NSEnumerationReverse usingBlock:^(NSUInteger i, BOOL *stop) {
         uint64_t size = 0;
@@ -267,7 +411,7 @@ static void say(NSString *s, double x, double y, int side, NSFont *font, NSColor
         if (lstat(p.fileSystemRepresentation, &s) != 0) why = @"it is no longer there";
         else if (!S_ISREG(s.st_mode)) why = @"something else is there now";
         else if (![NSFileManager.defaultManager trashItemAtURL:[NSURL fileURLWithPath:p isDirectory:NO] resultingItemURL:nil error:&e]) why = e.localizedDescription ?: @"macOS refused";
-        if (why) [stay addObject:[NSString stringWithFormat:@"%@: %@", p.lastPathComponent, why]]; else idam_gone(handle, i);
+        if (why) [stay addObject:[NSString stringWithFormat:@"%@: %@", p.lastPathComponent, why]]; else idam_gone(handle, i, home.bytes, home.length);
     }];
     [self.ticked removeAllIndexes];
     [self.table reloadData];
@@ -296,6 +440,19 @@ int main(int argc, const char **argv) {
         NSMenuItem *first = [NSMenuItem new];
         first.submenu = menu;
         [bar addItem:first];
+        NSMenu *go = [[NSMenu alloc] initWithTitle:@"View"];
+        NSArray *names = @[@"Biggest Files", @"Folders", @"Not Counted"];
+        for (NSInteger i = 0; i < 8; i++) {
+            if (i == 3) [go addItem:NSMenuItem.separatorItem];
+            [go addItemWithTitle:i < 3 ? names[(NSUInteger)i] : part_text((uint64_t)i - 3, 0) action:@selector(go:) keyEquivalent:count((uint64_t)i + 1)].tag = i;
+        }
+        [go addItem:NSMenuItem.separatorItem];
+        [go addItemWithTitle:@"Open Folder" action:@selector(enter:) keyEquivalent:@"\uF701"];          // the arrows, as in the Finder
+        [go addItemWithTitle:@"Enclosing Folder" action:@selector(leave:) keyEquivalent:@"\uF700"];
+        [go addItemWithTitle:@"Show in Finder" action:@selector(reveal:) keyEquivalent:@"R"];
+        NSMenuItem *second = [NSMenuItem new];
+        second.submenu = go;
+        [bar addItem:second];
         app.mainMenu = bar;
         static Idam *idam;
         idam = [Idam new];

@@ -2,8 +2,8 @@
 /// until `idam_done`, then the window's.
 namespace mac.main
 
-struct All { scan: mac.Scan, page: mac.Page }
-@export("idam_open") pub fn open(root: [u8]) -> u64 { std.hot.box_new_shared(All { scan: mac.Scan.new(core.wide(std.text.from_utf8_lossy(root)), 1048576, 100), page: mac.Page { sums: [], files: [] } }) }
+struct All { scan: mac.Scan, page: mac.Page, rows: Vec<mac.Row> = [] }
+@export("idam_open") pub fn open(root: [u8]) -> u64 { std.hot.box_new_shared(All { scan: mac.Scan.new(core.wide(std.text.from_utf8_lossy(root)), 1048576, 100), page: mac.nothing() }) }
 @export("idam_close") pub fn close(h: u64) { std.hot.box_drop<All>(h) }
 /// Reads on for `ms`; 1 while there is more.
 @export("idam_read") pub fn read(h: u64, ms: u64, mut files: u64, mut bytes: u64, mut closed: u64) -> i32 needs { mac.Sys } {
@@ -44,5 +44,25 @@ fn put(mut to: [u8], text: str) -> u64 { let b: [u8] = text; if b.len() > to.len
     put(mut to, path)
 }
 @export("idam_files") pub fn files(h: u64) -> u64 { std.hot.with_box<All, u64>(h) { a => a.page.files.len() } }
-/// File `n` went to the Trash.
-@export("idam_gone") pub fn gone(h: u64, n: u64) { std.hot.with_box_mut<All, ()>(h) { mut a => a.page.gone(n) } }
+/// File `n` went to the Trash of `home`.
+@export("idam_gone") pub fn gone(h: u64, n: u64, home: [u8]) { let whose = std.text.from_utf8_lossy(home); std.hot.with_box_mut<All, ()>(h) { mut a => a.page.gone(n, whose) } }
+
+/// The lines of the other views: 1 the folder `id`, 2 how the sum is made up, 3 the part `id`. Returns how many; they stay until the next call.
+@export("idam_show") pub fn show(h: u64, view: u32, id: u32) -> u64 { std.hot.with_box_mut<All, u64>(h) { mut a => a.rows = match view { 1 => a.page.inside(id), 2 => a.page.missing(), _ => a.page.in_part(id.to_u64()) }; a.rows.len() } }
+/// Line `n`: what it is (rows.blood), its folder, bytes and number of files.
+@export("idam_row") pub fn row(h: u64, n: u64, mut id: u32, mut size: u64, mut files: u64) -> u32 {
+    let (kind, i, s, f) = std.hot.with_box<All, (u32, u32, u64, u64)>(h) { a => if n < a.rows.len() { let r = a.rows[n]; (r.kind, r.id, r.size, r.files) } else { (mac.SUM, 0u32, 0u64, 0u64) } }
+    id = i
+    size = s
+    files = f
+    kind
+}
+/// Its name (0), a note (1), its path (2).
+@export("idam_row_text") pub fn row_text(h: u64, n: u64, what: u32, mut to: [u8]) -> u64 { put(mut to, std.hot.with_box<All, str>(h) { a => if n >= a.rows.len() { "" } else { match what { 0 => a.rows[n].name.clone(), 1 => a.rows[n].note.clone(), _ => a.page.path_of(a.rows[n]) } } }) }
+/// The folder that `id` is in, itself at the top; its name and bytes.
+@export("idam_folder") pub fn folder(h: u64, id: u32, mut size: u64, mut up: u32, mut to: [u8]) -> u64 {
+    let (name, s, u) = std.hot.with_box<All, (str, u64, u32)>(h) { a => if id.to_u64() < a.page.tree.nodes.len() { let k = a.page.tree.nodes[id.to_u64()]; (core.plain(k.name), k.size, if id == 0 { 0u32 } else { k.up }) } else { ("", 0u64, 0u32) } }
+    size = s
+    up = u
+    put(mut to, name)
+}

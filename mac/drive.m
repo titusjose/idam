@@ -57,6 +57,64 @@ static void fits(double width) {
     on(^{ NSTableView *t = me().table; end = NSMaxX([t rectOfColumn:3]); room = NSMaxX(t.enclosingScrollView.documentVisibleRect); size = [t frameOfCellAtColumn:3 row:0].size.width; });
     expect(size >= 70 && end <= room + 0.5, [NSString stringWithFormat:@"the sizes can be read in a window of %.0f: column to %.0f of %.0f, %.0f wide", width, end, room, size]);
 }
+/// What the lines of the view add up to.
+static uint64_t shown(void) { uint64_t s = 0, a, b; uint32_t id; for (uint64_t n = 0; n < lines; n++) { idam_row(handle, n, &id, &a, &b); s += a; } return s; }
+/// Chooses the line of this name and opens it, as the arrow key does.
+static BOOL open_row(NSString *name) {
+    __block BOOL found = NO;
+    on(^{ for (NSUInteger n = 0; n < lines && !found; n++) if ([row_text(n, 0) isEqual:name]) { found = YES; [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:n] byExtendingSelection:NO]; [me() enter:nil]; } });
+    return found;
+}
+/// Presses the sidebar here, with the mouse's own messages.
+static void press_at(double x, double y) {
+    on(^{
+        NSPoint p = [me().ring convertPoint:NSMakePoint(x, y) toView:nil];
+        for (NSNumber *t in @[@(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp)]) [me().window sendEvent:[NSEvent mouseEventWithType:t.unsignedIntegerValue location:p modifierFlags:0 timestamp:0 windowNumber:me().window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+    });
+}
+/// The views that only read: folders, parts, and how the sum is made up.
+static void looks(NSString *when, BOOL pictures) {
+    __block uint64_t n = 0, size = 0, whole = 0;
+    __block BOOL ok = YES;
+    on(^{ me().views.selectedSegment = FOLDERS; [me() segment:nil]; n = lines; size = shown(); });
+    expect(view == FOLDERS && n > 2 && size == total - space_free, [when stringByAppendingString:@": the folders at the top add up to what is used"]);
+    if (pictures) shot(@"light-folders");
+    expect(open_row(@"Users") && open_row(@"tester"), [when stringByAppendingString:@": folders open"]);
+    on(^{ uint32_t up; folder(at, &whole, &up); size = shown(); n = me().crumbs.pathItems.count; });
+    expect(size == whole && n == 3, [when stringByAppendingString:@": a folder's lines add up to it, and the path leads there"]);
+    if (pictures) {
+        printf("folder tester %llu bytes\n", whole);
+        shot(@"light-folder");
+        __block NSString *p;
+        on(^{ [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO]; p = [me() path_of:[me() line]]; });
+        expect(there(p), [@"the line leads to its folder: " stringByAppendingString:p.lastPathComponent]);
+        on(^{ [me() leave:nil]; });
+        on(^{ uint32_t up; uint64_t s; ok = [folder(at, &s, &up) isEqual:@"Users"]; });
+        expect(ok, @"one folder up");
+    }
+    ok = YES;
+    for (uint32_t i = 0; i < 4; i++) on(^{ double a, b; [me() show:PART at:i]; if (shown() != idam_part(handle, i, &a, &b)) ok = NO; });
+    expect(ok, [when stringByAppendingString:@": each part's lines add up to it"]);
+    on(^{ me().views.selectedSegment = SUM; [me() segment:nil]; n = lines; });
+    expect(view == SUM && n >= 5, [when stringByAppendingString:@": how the sum is made up"]);
+    if (pictures) {
+        __block NSString *last;
+        on(^{ last = row_text(lines - 1, 0); });
+        expect([last isEqual:@"closed"], @"the closed folder is named");
+        shot(@"light-sum");
+        press_at(150, me().ring.safeAreaInsets.top + 8 + 76 + 92 + 92 + 24 + 2 * 40 + 10);
+        expect(view == PART && at == 2, @"a press on \"Your files\" opens them");
+        shot(@"light-part");
+        press_at(150, me().ring.safeAreaInsets.top + 8 + 76 + 92 + 92 + 24 + 2 * 40 + 10);
+        expect(view == FILES, @"once more leads back");
+        press_at(150 + 76, me().ring.safeAreaInsets.top + 8 + 76 + 92);
+        expect(view == PART && at == 2, @"a press on its slice opens it too");
+        press_at(150, me().ring.safeAreaInsets.top + 8 + 76 + 92);
+        expect(view == PART && at == 2, @"a press into the hole does nothing");
+    }
+    on(^{ [me() show:FILES at:0]; });
+    expect(view == FILES && !me().trashButton.hidden, [when stringByAppendingString:@": back to the biggest files"]);
+}
 static uint64_t sums(void) { double a, b; uint64_t s = 0; for (uint64_t n = 0; n < 5; n++) s += idam_part(handle, n, &a, &b); return s; }
 
 static void drive(BOOL time_only) {
@@ -87,6 +145,7 @@ static void drive(BOOL time_only) {
     on(^{ note = me().note.stringValue; });
     expect(closed == 1 && [note hasSuffix:@" 1 folder is closed to Idam."], [@"the note: " stringByAppendingString:note]);
     shot(@"light");
+    looks(@"scanned", YES);
     fits(1300);
     shot(@"light-wide");
     on(^{ NSScrollView *s = me().table.enclosingScrollView; s.scrollerStyle = NSScrollerStyleLegacy; s.autohidesScrollers = NO; });
@@ -98,6 +157,11 @@ static void drive(BOOL time_only) {
     on(^{ dark = [[me().ring.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua]; });
     expect(dark, @"the window follows dark mode");
     shot(@"dark");
+    on(^{ [me() show:PART at:3]; });
+    shot(@"dark-part");
+    on(^{ [me() show:FOLDERS at:0]; });
+    shot(@"dark-folders");
+    on(^{ [me() show:FILES at:0]; });
 
     __block BOOL enabled = YES;
     on(^{ enabled = me().trashButton.enabled; });
@@ -121,6 +185,7 @@ static void drive(BOOL time_only) {
     on(^{ now = idam_files(handle); });
     expect(now == list.count - 2 && sums() == total, @"the list and the ring follow");
     shot(@"light-moved");
+    looks(@"after the Trash", NO);
 
     // one that vanished meanwhile, and one that became a link, are left alone and named
     [NSFileManager.defaultManager removeItemAtPath:list[2] error:nil];

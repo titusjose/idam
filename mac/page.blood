@@ -32,10 +32,11 @@ pub fn place_of(nodes: Vec<core.Node>, id: u32) -> Place {
 fn part(at: At) -> core.Part { match at { .Home => .Yours, .In { p } => p, _ => .System } }
 
 /// `sums`: bytes of each part, in core's order; they add up to the disk.
-/// `root`: how long the path of the disk is.
-pub struct Page { sums: Vec<u64>, files: Vec<core.Big>, root: u64 = 0 }
+/// `root`: how long the path of the disk is. `places`: where each folder of the tree is.
+pub struct Page { sums: Vec<u64>, files: Vec<core.Big>, root: u64 = 0, tree: core.Tree, places: Vec<Place> }
+pub fn nothing() -> Page { Page { sums: [], files: [], tree: core.Tally.new([], 0, 0).tree(), places: [] } }
 /// What the scan did not find although it is used is macOS' own: its sealed part, swap, snapshots, closed folders.
-pub fn page(t: core.Tree, total: u64, free: u64) -> Page {
+pub fn page(move t: core.Tree, total: u64, free: u64) -> Page {
     let found: Vec<u64> = Vec.filled(5, 0u64)
     let places: Vec<Place> = []
     for i in 0..t.nodes.len() {
@@ -51,12 +52,15 @@ pub fn page(t: core.Tree, total: u64, free: u64) -> Page {
     for i in 0..4u64 { let s = std.num.min(found[i], room); room -= s; sums.push(s) }
     sums[3] += room
     sums.push(free)
-    Page { sums, files: t.big.clone(), root: t.nodes[0].name.len() }
+    let files = t.big.clone()
+    let root = t.nodes[0].name.len()
+    Page { sums, files, root, tree: t, places }
 }
-/// File `n` is in the Trash now, which counts under "Check first" until it is emptied.
-pub fn Page.gone(mut p: Page, n: u64) {
+/// File `n` is in the Trash now, which counts under "Check first" until it is emptied. `home`: whose Trash.
+pub fn Page.gone(mut p: Page, n: u64, home: str) {
     if n >= p.files.len() { return }
     let f = p.files.remove(n) catch { _ => return }
+    p.moved(f, home)
     let from: u64 = if p.in_downloads(f.path) { 1 } else { 2 }
     let size = std.num.min(f.size, p.sums[from])
     p.sums[from] -= size

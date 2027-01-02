@@ -105,14 +105,75 @@ test "only one's own files are offered, none in hidden folders, packages or the 
 test "what went to the Trash is counted there, and the sums stay whole" {
     let p = page(a_disk(), 10_000, 2_000)
     let before = p.sums.clone()
-    p.gone(0)
+    p.gone(0, "")
     assert p.sums[2] == before[2] - 800 && p.sums[1] == before[1] + 800 && p.files.len() == 4
-    p.gone(0)                      // setup.dmg, in Downloads
+    p.gone(0, "")                      // setup.dmg, in Downloads
     assert p.sums[1] == before[1] + 800 && p.sums[2] == before[2] - 800 && p.files.len() == 3
-    p.gone(99)
+    p.gone(99, "")
     assert p.files.len() == 3
 }
 test "words for the Mac, and the logo's colours" {
     for i in 0..5u64 { assert !std.text.contains(name(core.part_at(i)), "Windows") && !std.text.contains(about(core.part_at(i)), "Windows") }
     assert logo_ink(77, false) == 0xFF1F6BFF && logo_ink(69, true) == 0xFFFFFFFF && logo_ink(46, true) == 0
+}
+/// Lines as one text: name and size.
+fn told(rows: Vec<Row>) -> str { std.text.join(rows.map { r => "${r.name} ${r.size}" }, ", ") }
+fn all_of(rows: Vec<Row>) -> u64 { let n: u64 = 0; for r in rows { n += r.size }; n }
+/// Every folder's lines add up to it, the top's to what is used, and each part's to the part.
+fn adds_up(p: Page) {
+    for i in 1..p.tree.nodes.len() { assert all_of(p.inside(i.to_u32())) == p.tree.nodes[i].size }
+    assert all_of(p.inside(0)) == std.num.max(p.used(), p.tree.nodes[0].size)
+    for n in 0..4u64 { assert all_of(p.in_part(n)) == p.sums[n] }
+}
+test "the lines of folders and parts add up, also after files went to the Trash" {
+    for (total, free) in [(10_000u64, 2_000u64), (5_000, 0), (1_000, 400)] { adds_up(page(a_disk(), total, free)) }
+    for home in ["", "/Users/me", "/Users/nobody"] {
+        let p = page(a_disk(), 10_000, 2_000)
+        while p.files.len() > 1 { if text(p.files[0].path) == "/disk/Users/Shared/all.bin" && home != "/Users/me" { break }; p.gone(0, home); adds_up(p) }
+    }
+}
+test "a Trash that was not there, or a folder too small for the list" {
+    let t = pretend([("", ["Users"], []), ("/Users", ["me"], []), ("/Users/me", ["Documents"], []), ("/Users/me/Documents", [], [("film", 800), ("b", 5)])], 9)
+    let p = page(move t, 2_000, 100)
+    p.gone(0, "/Users/me")
+    adds_up(p)
+    assert told(p.inside(2)) == ".Trash 800, Documents 5" && told(p.in_part(1)) == ".Trash 800"
+    let low = Scan.new(core.wide("/disk"), 50, 9)
+    let skip: Vec<u16> = []
+    while low.tally.next(mut skip) is .Some(n) {
+        let path = path_of(low.tally.nodes, n)
+        low.found.reset()
+        let here = text(path)
+        for (at, name, kind, size) in [("/disk", "Users", 2u32, 0u64), ("/disk/Users", "me", 2, 0), ("/disk/Users/me", "tiny", 2, 0), ("/disk/Users/me", "large", 1, 70), ("/disk/Users/me/tiny", "x", 1, 9)] { if here == at { assert entry(packed(name, kind, 1, false, 1, size, 0), 0, mut low.e) > 0; low.take(path, true) } }
+        low.tally.add(n, path, mut low.found)
+    }
+    let Scan { tally, .. } = move low
+    let q = page(tally.tree(), 500, 100)
+    assert told(q.inside(2)) == "Files in this folder 70, Small folders 9"
+    q.gone(1, "")
+    adds_up(q)
+    assert told(q.inside(2)) == "Files in this folder 70, .Trash 9, Small folders 0"
+}
+test "a part lists its folders, caches by the program they belong to" {
+    let p = page(a_disk(), 10_000, 2_000)
+    assert told(p.in_part(0)) == "Caches 100, .cache 7" && told(p.in_part(1)) == "Downloads 400, .Trash 20"
+    assert told(p.in_part(2)) == "Documents 1690, Pictures 600, me 905, Mobile Documents 30, Shared 11" || told(p.in_part(2)) == "Documents 1690, me 905, Pictures 600, Mobile Documents 30, Shared 11"
+    assert std.text.contains(told(p.in_part(3)), "Applications 700") && p.in_part(4).is_empty()
+    for r in p.in_part(0) { assert std.text.starts_with(p.path_of(r), "/disk/Users/me/") }
+}
+test "how the sum is made up, and what stayed closed" {
+    let s = Scan.new(core.wide("/disk"), 0, 9)
+    let skip: Vec<u16> = []
+    assert !(s.tally.next(mut skip) is .None)
+    s.found.why = 13
+    s.found.size = 100
+    s.tally.add(0, core.wide("/disk/Users/me/shut"), mut s.found)
+    let Scan { tally, .. } = move s
+    let p = page(tally.tree(), 1_000, 400)
+    let rows = p.missing()
+    assert rows[0].size == 100 && rows[1].size == 500 && rows[2].size == 600
+    let last = rows[rows.len() - 1].clone()
+    assert last.kind == CLOSED && last.name == "shut" && last.note == "Closed to Idam" && p.path_of(last) == "/disk/Users/me/shut"
+    assert page(a_disk(), 100, 50).missing()[1].name == "Counted twice, and taken off"
+    assert nothing().missing().is_empty() && nothing().in_part(0).is_empty()
 }
