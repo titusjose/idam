@@ -1,0 +1,33 @@
+# The Android trial: checks the two signed apps. A tag such as android-trial-1 also makes a pre-release of them,
+# so the Windows app stays the latest one.
+name: Android trial
+on:
+  push:
+    branches: [android-trial]
+    tags: ['android-trial-*']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The files are the signed ones
+        run: |
+          ls -l *.apk
+          [ "$(wc -l < SHA256SUMS)" = 2 ]
+          sha256sum -c --strict SHA256SUMS
+      - name: Notes
+        run: |
+          { cat release.md; sed 's/^\([0-9a-f]*\)  \(.*\)$/- `\2`: `\1`/' SHA256SUMS; } > notes.md
+          cat notes.md
+      - name: Pre-release
+        if: startsWith(github.ref, 'refs/tags/android-trial-')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" idam.apk idam-ai.apk SHA256SUMS --verify-tag --prerelease --latest=false --title "Idam for Android, trial ${TAG#android-trial-}" --notes-file notes.md
