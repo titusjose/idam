@@ -1,0 +1,47 @@
+# The Mac trial: builds Idam.app and tests it in made-up disks, on GitHub's Mac with an Apple chip. Runs for the branch
+# macos only. Keeps pictures and figures; makes no release, and does not touch the home page.
+name: Mac trial
+on:
+  push:
+    branches: [macos]
+permissions:
+  contents: read
+concurrency:
+  group: macos
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Blood
+        env:
+          VERSION: 0.0.26
+          SHA256: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-macos-arm64.tar.gz"
+          echo "$SHA256  blood.tar.gz" | shasum -a 256 -c -
+          mkdir blood
+          tar -xzf blood.tar.gz -C blood
+          bin="$(find "$PWD/blood" -type f -name blood -path '*/bin/*' | head -1)"
+          test -x "$bin"
+          dirname "$bin" >> "$GITHUB_PATH"
+      - name: What this machine is
+        run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.memsize; clang --version; blood --version
+      - name: Unit tests
+        run: blood test mac
+      - name: Build
+        id: build
+        if: success() || failure()
+        run: bash mac/build.sh
+      - name: The window, in made-up disks
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: set -o pipefail; mkdir -p build/mac/pictures; bash mac/test.sh 2>&1 | tee build/mac/pictures/figures.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-pictures
+          path: build/mac/pictures
+          if-no-files-found: warn
