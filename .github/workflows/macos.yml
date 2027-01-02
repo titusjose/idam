@@ -25,9 +25,10 @@ jobs:
           echo "$SHA256  blood.tar.gz" | shasum -a 256 -c -
           mkdir blood
           tar -xzf blood.tar.gz -C blood
-          bin="$(find "$PWD/blood" -type f -name blood -path '*/bin/*' | head -1)"
-          test -x "$bin"
-          dirname "$bin" >> "$GITHUB_PATH"
+          # unlike the Windows zip, this archive has the program at its top
+          chmod +x blood/blood
+          blood/blood --version
+          echo "$PWD/blood" >> "$GITHUB_PATH"
       - name: What this machine is
         run: sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.memsize; clang --version; blood --version
       - name: Unit tests

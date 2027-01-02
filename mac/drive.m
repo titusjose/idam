@@ -1,5 +1,6 @@
 // Presses the buttons of the real window in a made-up disk, looks at the files, and takes pictures. Only for tests:
 // this is the app's own source with a hand on it; the app is built without it.   drive --practice DISK --out FOLDER [--time]
+#import <Cocoa/Cocoa.h>
 #define main idam_main
 #include "shell.m"
 #undef main
@@ -9,7 +10,7 @@ static int bad;
 static NSString *out;
 static Idam *me(void) { return (Idam *)NSApp.delegate; }
 static void on(void (^f)(void)) { dispatch_sync(dispatch_get_main_queue(), f); usleep(500000); }
-static void check(BOOL ok, NSString *what) { printf("%s %s\n", ok ? "ok    " : "WRONG ", what.UTF8String); fflush(stdout); if (!ok) bad++; }
+static void expect(BOOL ok, NSString *what) { printf("%s %s\n", ok ? "ok    " : "WRONG ", what.UTF8String); fflush(stdout); if (!ok) bad++; }
 static double memory(void) { task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n); return i.phys_footprint / 1e6; }
 static double peak(void) { task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n); return i.ledger_phys_footprint_peak / 1e6; }
 static BOOL there(NSString *p) { return [NSFileManager.defaultManager fileExistsAtPath:p]; }
@@ -46,14 +47,17 @@ static double scan(void) {
     dispatch_sync(dispatch_get_main_queue(), ^{ [me().scanButton performClick:nil]; });
     __block BOOL over = NO;
     while (!over && -from.timeIntervalSinceNow < 60) { usleep(2000); dispatch_sync(dispatch_get_main_queue(), ^{ over = ready; }); }
-    check(over, @"the scan ends");
+    expect(over, @"the scan ends");
     return -from.timeIntervalSinceNow * 1000;
 }
 static uint64_t sums(void) { double a, b; uint64_t s = 0; for (uint64_t n = 0; n < 5; n++) s += idam_part(handle, n, &a, &b); return s; }
 
 static void drive(BOOL time_only) {
-    sleep(2);
-    on(^{});
+    __block BOOL open = NO;
+    for (int i = 0; i < 60 && !open; i++) { usleep(500000); dispatch_sync(dispatch_get_main_queue(), ^{ open = me().window.visible; }); }
+    expect(open, @"the window opens");
+    if (!open) exit(1);
+    sleep(1);
     if (time_only) {
         for (int i = 0; i < 5; i++) printf("figure scan %.0f ms, %llu files\n", scan(), files);
         printf("figure memory after five scans %.1f MB, highest %.1f MB\n", memory(), peak());
@@ -62,43 +66,43 @@ static void drive(BOOL time_only) {
     printf("figure memory when opened %.1f MB\n", memory());
     __block BOOL dark = NO;
     on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua]; });
-    check(files == 0 && !ready && !busy, @"nothing is read before Scan");
+    expect(files == 0 && !ready && !busy, @"nothing is read before Scan");
     shot(@"light-opened");
     printf("figure scan %.0f ms\n", scan());
     printf("found %llu files %llu bytes %llu closed\n", files, bytes, closed);
-    check(sums() == total, @"the parts add up to the disk");
+    expect(sums() == total, @"the parts add up to the disk");
     __block NSMutableArray<NSString *> *list = [NSMutableArray array];
     on(^{ for (NSUInteger i = 0; i < idam_files(handle); i++) { uint64_t s; [list addObject:file_at(i, &s)]; } });
     [[list componentsJoinedByString:@"\n"] writeToFile:[out stringByAppendingString:@"/list.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    check(list.count >= 5, @"files are listed");
+    expect(list.count >= 5, @"files are listed");
     if (list.count < 5) exit(1);
     shot(@"light");
     on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; });
     on(^{ dark = [[me().ring.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua]; });
-    check(dark, @"the window follows dark mode");
+    expect(dark, @"the window follows dark mode");
     shot(@"dark");
 
     __block BOOL enabled = YES;
     on(^{ enabled = me().trashButton.enabled; });
-    check(!enabled, @"no Trash button before something is ticked");
+    expect(!enabled, @"no Trash button before something is ticked");
     tick(0); tick(1);
     on(^{ enabled = me().trashButton.enabled; });
-    check(enabled && me().ticked.count == 2, @"two files ticked");
+    expect(enabled && me().ticked.count == 2, @"two files ticked");
     on(^{ [me().trashButton performClick:nil]; });
     shot(@"dark-confirm");
-    check(there(list[0]) && there(list[1]), @"nothing moves before the answer");
-    check(press(@"Cancel"), @"Cancel is there");
-    check(there(list[0]) && there(list[1]) && me().ticked.count == 2, @"Cancel moves nothing and keeps the ticks");
+    expect(there(list[0]) && there(list[1]), @"nothing moves before the answer");
+    expect(press(@"Cancel"), @"Cancel is there");
+    expect(there(list[0]) && there(list[1]) && me().ticked.count == 2, @"Cancel moves nothing and keeps the ticks");
     on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua]; });
     on(^{ [me().trashButton performClick:nil]; });
     shot(@"light-confirm");
-    check(press(@"Move to Trash"), @"Move to Trash is there");
+    expect(press(@"Move to Trash"), @"Move to Trash is there");
     sleep(2);
-    check(!there(list[0]) && !there(list[1]), @"the two files left their places");
-    for (NSUInteger i = 2; i < list.count; i++) if (!there(list[i])) check(NO, [@"untouched: " stringByAppendingString:list[i]]);
+    expect(!there(list[0]) && !there(list[1]), @"the two files left their places");
+    for (NSUInteger i = 2; i < list.count; i++) if (!there(list[i])) expect(NO, [@"untouched: " stringByAppendingString:list[i]]);
     __block uint64_t now = 0;
     on(^{ now = idam_files(handle); });
-    check(now == list.count - 2 && sums() == total, @"the list and the ring follow");
+    expect(now == list.count - 2 && sums() == total, @"the list and the ring follow");
     shot(@"light-moved");
 
     // one that vanished meanwhile, and one that became a link, are left alone and named
@@ -110,8 +114,8 @@ static void drive(BOOL time_only) {
     press(@"Move to Trash");
     sleep(1);
     shot(@"light-stayed");
-    check([NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:list[3] error:nil] != nil && there(list[4]), @"a link in its place stays, and so does where it leads");
-    check(press(@"OK"), @"files that stay are named");
+    expect([NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:list[3] error:nil] != nil && there(list[4]), @"a link in its place stays, and so does where it leads");
+    expect(press(@"OK"), @"files that stay are named");
     printf("figure memory at the end %.1f MB, highest %.1f MB\n", memory(), peak());
     printf("%d wrong\n", bad);
     exit(bad != 0);
