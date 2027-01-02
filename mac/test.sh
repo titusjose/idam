@@ -6,7 +6,8 @@ OUT="${OUT:-$PWD/build/mac}"; PICS="$OUT/pictures"; T="$(mktemp -d "$HOME/idam-t
 mkdir -p "$PICS"
 wrong() { echo "WRONG  $*"; bad=$((bad + 1)); }
 bash mac/make.sh "$D"
-sums() { (cd "$D" && find . -type f -not -path './Users/tester/Documents/closed/*' -exec shasum -a 256 {} + | sort -k 2); }
+# the Finder writes a .DS_Store where it opens a window
+sums() { (cd "$D" && find . -type f -not -name .DS_Store -not -path './Users/tester/Documents/closed/*' -exec shasum -a 256 {} + | sort -k 2); }
 # an independent count: each file once, whatever its names
 read -r FILES BYTES < <(find "$D" -type f -exec stat -f '%i %b' {} + 2>/dev/null | sort -u | awk '{n++; b += $2 * 512} END {print n, b}')
 HOME_BYTES=$(find "$D/Users/tester" -type f -exec stat -f '%i %b' {} + 2>/dev/null | sort -u | awk '{b += $2 * 512} END {print b}')
