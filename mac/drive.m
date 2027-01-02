@@ -207,6 +207,17 @@ static void other(void) {
     expect(ok, @"and back to the first disk");
 }
 
+/// A question of macOS that nobody answers, or a fault, must not hold the test for ever: after three minutes a picture of the whole screen, and the end.
+static void limit(void) {
+    sleep(180);
+    printf("WRONG  the test hangs; the line above is the last that it reached\n");
+    fflush(stdout);
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
+    t.arguments = @[@"-x", [out stringByAppendingString:@"/screen-hangs.png"]];
+    if ([t launchAndReturnError:nil]) sleep(3);
+    _exit(1);
+}
 static void drive(BOOL time_only) {
     __block BOOL open = NO;
     for (int i = 0; i < 60 && !open; i++) { usleep(500000); dispatch_sync(dispatch_get_main_queue(), ^{ open = me().window.visible; }); }
@@ -290,12 +301,13 @@ static void drive(BOOL time_only) {
     shot(@"light-stayed");
     expect([NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:list[3] error:nil] != nil && there(list[4]), @"a link in its place stays, and so does where it leads");
     expect(press(@"OK"), @"files that stay are named");
-    int before = finder(), after = before;
-    on(^{ [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:3] byExtendingSelection:NO]; [me() reveal:nil]; });
-    for (int i = 0; i < 20 && after == before; i++) { usleep(500000); after = finder(); }
-    expect(after > before, [NSString stringWithFormat:@"Show in Finder opens a window of it: %d, then %d", before, after]);
     about();
     other();
+    scan();                                                // the Finder comes last: its window would cover the pictures
+    int before = finder(), after = before;
+    on(^{ [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO]; [me() reveal:nil]; });
+    for (int i = 0; i < 20 && after == before; i++) { usleep(500000); after = finder(); }
+    expect(after > before, [NSString stringWithFormat:@"Show in Finder opens a window of it: %d, then %d", before, after]);
     printf("figure memory at the end %.1f MB, highest %.1f MB\n", memory(), peak());
     printf("%d wrong\n", bad);
     exit(bad != 0);
@@ -305,5 +317,6 @@ int main(int argc, const char **argv) {
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--out") && i + 1 < argc) out = @(argv[i + 1]); if (!strcmp(argv[i], "--time")) time_only = YES; }
     if (!out || argc < 3 || strcmp(argv[1], "--practice")) { fprintf(stderr, "drive --practice DISK --out FOLDER [--time]\n"); return 2; }
     [NSThread detachNewThreadWithBlock:^{ drive(time_only); }];
+    [NSThread detachNewThreadWithBlock:^{ limit(); }];
     return idam_main(argc, argv);
 }

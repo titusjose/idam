@@ -313,6 +313,7 @@ static NSString *row_note(NSInteger r, uint32_t kind, uint64_t size, uint64_t n,
         self.words = [NSTextField wrappingLabelWithString:about_text(2)];
         self.words.textColor = NSColor.secondaryLabelColor;
         self.words.preferredMaxLayoutWidth = 400;
+        self.words.alignment = NSTextAlignmentCenter;
         [self.words.widthAnchor constraintEqualToConstant:400].active = YES;
         Logo *logo = [Logo new];
         logo.accessibilityLabel = name.stringValue;
@@ -338,6 +339,7 @@ static NSString *row_note(NSInteger r, uint32_t kind, uint64_t size, uint64_t n,
 - (void)license:(NSButton *)b {
     BOOL back = [b.title isEqual:@"Back"];
     self.words.stringValue = about_text(back ? 2 : 3);
+    self.words.alignment = back ? NSTextAlignmentCenter : NSTextAlignmentNatural;
     b.title = back ? @"License" : @"Back";
     [self.card setContentSize:self.card.contentView.fittingSize];
 }

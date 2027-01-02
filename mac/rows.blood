@@ -22,7 +22,7 @@ fn put_row(mut all: Vec<Row>, move r: Row) {
 }
 /// Whether this is another disk than the one that macOS starts from.
 fn Page.other(p: Page) -> bool { !p.places.is_empty() && p.places[0].at == At.Disk }
-fn Page.rest_row(p: Page, size: u64) -> Row { Row { kind: REST, size, name: if p.other() { "The disk's own lists and what is closed" } else { "macOS itself and what is closed" }, note: "Worked out from the total" } }
+fn Page.rest_row(p: Page, size: u64) -> Row { Row { kind: REST, size, name: if p.other() { "Disk data and what is closed" } else { "macOS itself and what is closed" }, note: "Worked out from the total" } }
 /// What is used, as macOS says; and what of it the scan did not find.
 fn Page.used(p: Page) -> u64 { p.sums[0] + p.sums[1] + p.sums[2] + p.sums[3] }
 fn Page.rest(p: Page) -> u64 { let found = p.tree.nodes[0].size; if p.used() > found { p.used() - found } else { 0 } }
