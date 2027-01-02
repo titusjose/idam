@@ -15,8 +15,7 @@ strip -Sx "$APP/MacOS/idam"
 sed "s/VERSION/$(say VERSION)/; s/COPYRIGHT/$(say COPYRIGHT)/" mac/Info.plist > "$APP/Info.plist"
 plutil -lint "$APP/Info.plist"
 node mac/icns.js "$APP/Resources/app.icns"
-# the license goes with every copy: macOS shows this file under About
-{ printf '{\\rtf1\\ansi\\f0\\fs20 '; sed 's/$/\\par/' LICENSE; printf '}'; } > "$APP/Resources/Credits.rtf"
+# the license goes with every copy: About shows it, from core/about.blood
 # no Apple account: a signature without a name, which Apple chips want before they run anything
 codesign --force --sign - "$OUT/Idam.app"
 codesign --verify --strict "$OUT/Idam.app"

@@ -11,7 +11,8 @@ What it does
 - Nothing is read until you press Scan. macOS may then ask about Desktop, Documents and Downloads; you can refuse.
 - It only reads, but for one thing: files that you tick yourself go to the Trash, after a question.
   It has been tested with made-up files only, so please do not use that on files you need.
-- Clear Space gives advice and deletes nothing.
+- Below the list on the left you can choose another disk, such as a USB stick.
+- Clear Space names the best three to start with. It gives advice and deletes nothing.
 - It sends nothing anywhere.
 
 Please tell us: does it open, how long does the scan take, do the sizes look right, does anything look odd?

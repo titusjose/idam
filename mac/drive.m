@@ -14,12 +14,14 @@ static void expect(BOOL ok, NSString *what) { printf("%s %s\n", ok ? "ok    " : 
 static double memory(void) { task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n); return i.phys_footprint / 1e6; }
 static double peak(void) { task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT; task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n); return i.ledger_phys_footprint_peak / 1e6; }
 static BOOL there(NSString *p) { return [NSFileManager.defaultManager fileExistsAtPath:p]; }
-/// Two pictures of the window: of the screen, and as the window draws itself, should the screen be closed to us.
+/// About when it is open, else the window.
+static NSWindow *front(void) { return me().card.visible ? me().card : me().window; }
+/// Two pictures of it: of the screen, and as the window draws itself, should the screen be closed to us.
 static void shot(NSString *name) {
     __block NSRect f;
     on(^{
-        f = me().window.frame;
-        NSView *v = me().window.contentView.superview;
+        f = front().frame;
+        NSView *v = front().contentView.superview;
         NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
         [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
         [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[out stringByAppendingFormat:@"/drawn-%@.png", name] atomically:YES];
@@ -133,8 +135,12 @@ static void looks(NSString *when, BOOL pictures) {
             uint64_t k;
             for (uint32_t i = 0; (k = idam_advice(i, 0, b, sizeof b)); i++) if (![NSImage imageWithSystemSymbolName:text(b, k) accessibilityDescription:nil]) [bare addObject:text(b, k)];
         });
-        expect(view == STEPS && lines >= 6 && safe == part, @"what is safe to clear adds up to its part");
+        expect(view == STEPS && lines >= 8 && safe == part, @"what is safe to clear adds up to its part");
         expect(!bare.count, [@"every piece of advice has its picture " stringByAppendingString:[bare componentsJoinedByString:@" "]]);
+        __block NSString *best;
+        __block BOOL heads = NO;
+        on(^{ best = [NSString stringWithFormat:@"%@: %@, %@, %@; %@", row_text(0, 0), row_text(1, 0), row_text(2, 0), row_text(3, 0), row_text(4, 0)]; heads = [me() heading:0] && [me() heading:4] && ![me() heading:1] && ![me() tableView:me().table shouldSelectRow:0] && ![me() can_enter:0]; });
+        expect(heads && [best isEqual:@"Start here: App caches, Xcode build data, Node.js packages; What else takes space"], best);
         shot(@"light-clear");
         expect(open_row(@"Xcode build data"), @"advice opens");
         on(^{ ok = me().pop.shown; });
@@ -148,6 +154,58 @@ static void looks(NSString *when, BOOL pictures) {
     expect(view == FILES && !me().trashButton.hidden, [when stringByAppendingString:@": back to the biggest files"]);
 }
 static uint64_t sums(void) { double a, b; uint64_t s = 0; for (uint64_t n = 0; n < 5; n++) s += idam_part(handle, n, &a, &b); return s; }
+
+/// About, and the license in it.
+static void about(void) {
+    __block BOOL ok = NO;
+    __block double high = 0;
+    on(^{ [me() about:nil]; });
+    on(^{ ok = me().card.visible && [me().words.stringValue containsString:@"MIT License"]; high = me().card.frame.size.height; });
+    expect(ok, @"About opens");
+    shot(@"light-about");
+    on(^{ [button(me().card.contentView, @"License") performClick:nil]; });
+    on(^{ ok = [me().words.stringValue containsString:@"WITHOUT WARRANTY OF ANY KIND"] && me().card.frame.size.height > high + 100; });
+    expect(ok, @"and shows the license, in a higher window");
+    shot(@"light-license");
+    on(^{ [button(me().card.contentView, @"Back") performClick:nil]; });
+    on(^{ ok = fabs(me().card.frame.size.height - high) < 2 && [[NSURL URLWithString:about_text(4)].scheme isEqual:@"https"]; });
+    expect(ok, @"and goes back to its size");
+    on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; });
+    shot(@"dark-about");
+    on(^{ NSApp.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua]; [me().card close]; });
+}
+/// Another disk: a made-up one that test.sh has connected.
+static void other(void) {
+    __block BOOL ok = NO;
+    __block NSString *names;
+    on(^{ [me() menuNeedsUpdate:me().disks.menu]; names = [me().disks.itemTitles componentsJoinedByString:@", "]; });
+    expect([names isEqual:@"Made-up disk, Idam test"], [@"the disks to choose from: " stringByAppendingString:names]);
+    if (![names hasSuffix:@"Idam test"]) return;
+    on(^{ [me().disks selectItemWithTitle:@"Idam test"]; [me() pick:nil]; });
+    on(^{ ok = !ready && !handle && !files && !me().table.numberOfRows && me().scanButton.enabled; });
+    expect(ok, @"another disk: nothing is read before Scan");
+    shot(@"light-disk-new");
+    scan();
+    printf("other %llu files %llu bytes, %llu used of %llu\n", files, bytes, total - space_free, total);
+    expect(sums() == total && total - space_free >= bytes && total - space_free < bytes + 30000000, @"another disk: the parts add up, and used is its own");
+    __block NSMutableArray<NSString *> *list = [NSMutableArray array];
+    on(^{ for (NSUInteger i = 0; i < idam_files(handle); i++) { uint64_t s; [list addObject:file_at(i, &s)]; } });
+    expect([[list componentsJoinedByString:@" "] isEqual:@"/Volumes/Idam test/Films/Long film.mov /Volumes/Idam test/loose.zip"], [@"another disk: listed for the Trash: " stringByAppendingString:[list componentsJoinedByString:@" "]]);
+    shot(@"light-disk");
+    on(^{ [me() show:FOLDERS at:0]; ok = shown() == total - space_free && [me().crumbs.pathItems[0].title isEqual:@"Idam test"]; });
+    expect(ok, @"another disk: its folders add up, and its name is in the path");
+    shot(@"light-disk-folders");
+    on(^{ [me() show:FILES at:0]; });
+    tick(1);
+    on(^{ [me().trashButton performClick:nil]; });
+    press(@"Move to Trash");
+    sleep(2);
+    NSString *bin = [NSString stringWithFormat:@"/Volumes/Idam test/.Trashes/%d/loose.zip", getuid()];
+    on(^{ double a, b; ok = idam_files(handle) == 1 && sums() == total && idam_part(handle, 1, &a, &b) > 0; });
+    expect(ok && !there(@"/Volumes/Idam test/loose.zip") && there(bin), @"another disk: a file goes to this disk's own Trash");
+    on(^{ [me().disks selectItemAtIndex:0]; [me() pick:nil]; ok = [root isEqual:start] && !ready; });
+    expect(ok, @"and back to the first disk");
+}
 
 static void drive(BOOL time_only) {
     __block BOOL open = NO;
@@ -236,6 +294,8 @@ static void drive(BOOL time_only) {
     on(^{ [me().table selectRowIndexes:[NSIndexSet indexSetWithIndex:3] byExtendingSelection:NO]; [me() reveal:nil]; });
     for (int i = 0; i < 20 && after == before; i++) { usleep(500000); after = finder(); }
     expect(after > before, [NSString stringWithFormat:@"Show in Finder opens a window of it: %d, then %d", before, after]);
+    about();
+    other();
     printf("figure memory at the end %.1f MB, highest %.1f MB\n", memory(), peak());
     printf("%d wrong\n", bad);
     exit(bad != 0);

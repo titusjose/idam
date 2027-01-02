@@ -1,6 +1,6 @@
 # Idam for the Mac: a trial
 
-On the branch `macos` only, apart from the Windows app. Scans the disk, shows the ring, shows folders, parts and how the sum is made up, and moves ticked files to the Trash after a question. Clear Space gives advice but deletes nothing. No release.
+On the branch `macos` only, apart from the Windows app. Scans the disk, shows the ring, shows folders, parts and how the sum is made up, and moves ticked files to the Trash after a question. Clear Space names the best three to start with and gives advice, but deletes nothing. Other disks can be chosen. No release.
 
 | File | What |
 |---|---|
@@ -25,6 +25,9 @@ On the branch `macos` only, apart from the Windows app. Scans the disk, shows th
 - What is used but was not found (sealed system, swap, snapshots, closed folders) counts under "macOS and apps". Copies made by the Finder share their space; they count once each, and never beyond what is used.
 - Listed for the Trash: one's own files and Downloads. Not: the Library, hidden folders, files inside packages (Photos library, .app, .key).
 - Free space is what `df` says. The Finder shows more, as it adds what macOS could free by itself.
+- Another disk (`/Volumes/NAME`): what is on it counts as one's own, but for folders with names of macOS, hidden ones and backups of Time Machine, which are never listed for the Trash. Its Trash is `.Trashes` at its top. Used is what this disk uses by itself, as disks in one container share their free space. Disks in the network and those that cannot be changed are not offered.
+- Choosing a disk lets go of what was shown; only one scan is kept, for the memory's sake.
+- The best three are picked as on Windows (`core.best`), with no more than one more view: a heading in Clear Space.
 - One table serves all views (`view` in `shell.m`); `idam_show` makes the lines, and they stay until the next call. Double click or Cmd+Down opens, Cmd+Up goes up, as in the Finder; Cmd+1 to 9 are the views and parts.
 - A file that went to the Trash moves in the tree too, so the sums hold without a new scan.
 - Sizes count as in the Finder: 1 GB is 1,000,000,000 bytes.

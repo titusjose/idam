@@ -15,6 +15,7 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSDesktopFolderUsageDescription</key><string>Idam adds up the sizes of the files there.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>Idam adds up the sizes of the files there.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Idam adds up the sizes of the files there.</string>
 	<key>NSDownloadsFolderUsageDescription</key><string>Idam adds up the sizes of the files there.</string>
 </dict>
 </plist>

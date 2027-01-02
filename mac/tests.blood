@@ -26,8 +26,9 @@ fn packed(name: str, kind: u32, id: u64, mount: bool, names: u32, size: u64, why
 fn put4(mut b: Vec<u8>, v: u32) { for i in 0..4u32 { b.push((v >> i * 8 & 255).to_u8()) } }
 fn text(v: Vec<u16>) -> str { core.plain(v) }
 /// Runs a scan over made-up folders: path below the disk, folders in it, files in it with their sizes.
-fn pretend(all: Vec<(str, Vec<str>, Vec<(str, u64)>)>, keep: u64) -> core.Tree {
-    let s = Scan.new(core.wide("/disk"), 0, keep)
+fn pretend(all: Vec<(str, Vec<str>, Vec<(str, u64)>)>, keep: u64) -> core.Tree { pretend_at("/disk", all, keep) }
+fn pretend_at(root: str, all: Vec<(str, Vec<str>, Vec<(str, u64)>)>, keep: u64) -> core.Tree {
+    let s = Scan.new(core.wide(root), 0, keep)
     let skip: Vec<u16> = []
     let id: u64 = 100
     while s.tally.next(mut skip) is .Some(n) {
@@ -35,7 +36,7 @@ fn pretend(all: Vec<(str, Vec<str>, Vec<(str, u64)>)>, keep: u64) -> core.Tree {
         let offer = place_of(s.tally.nodes, n).offer
         s.found.reset()
         for f in all {
-            if text(path) != "/disk${f.0}" { continue }
+            if text(path) != "$root${f.0}" { continue }
             for d in f.1 { id += 1; assert entry(packed(d, 2, id, false, 1, 0, 0), 0, mut s.e) > 0; s.take(path, offer) }
             for x in f.2 { id += 1; assert entry(packed(x.0, 1, id, false, 1, x.1, 0), 0, mut s.e) > 0; s.take(path, offer) }
         }
@@ -188,6 +189,8 @@ test "advice finds its folders, the inner place wins, and the safe ones are the 
     let p = page(move t, 5_000, 1_000)
     adds_up(p)
     assert std.text.starts_with(told(p.steps()), "macOS itself and what is closed 2853, AI models 500, Xcode build data 300, Rust, Go and Gradle packages 90, Downloads 70, Homebrew downloads 50, Simulators 40, Node.js packages 30, Xcode device files 20, macOS installers 17, App caches 14")
+    // safe ones first, by size; those to check follow
+    assert std.text.starts_with(told(p.advised()), "Start here 0, Xcode build data 300, Rust, Go and Gradle packages 90, Homebrew downloads 50, What else takes space 0, macOS itself and what is closed 2853, AI models 500, Downloads 70")
     let safe: u64 = 0
     for r in p.steps() { if r.files == 0 { safe += r.size } }
     assert safe == p.sums[0] && p.path_of(p.steps()[2]) == "/disk/Users/me/Library/Developer/Xcode/DerivedData" && p.path_of(p.steps()[7]) == "/disk/Users/me/.npm/_cacache"
@@ -198,6 +201,26 @@ test "advice finds its folders, the inner place wins, and the safe ones are the 
 }
 test "every piece of advice says what, how safe and what to do" {
     let all = rules()
-    assert all[0].title == "Trash" && all[0].places == [".Trash"] && all[all.len() - 1].places.is_empty()
+    assert all[0].title == "Trash" && all[0].places == [".Trash", "/.Trashes"] && all[all.len() - 1].places.is_empty()
     for r in all { assert !r.what.is_empty() && !r.safe.is_empty() && !r.how.is_empty() && !r.icon.is_empty() && r.part != .Yours && r.part != .Free }
+}
+test "the best three: a tiny safe one waits for those to check, and headings need something below" {
+    let t = pretend([("", ["Users"], []), ("/Users", ["me"], []), ("/Users/me", ["Downloads", ".npm", ".cache"], []), ("/Users/me/.npm", ["_cacache"], []), ("/Users/me/.npm/_cacache", [], [("n", 2)]), ("/Users/me/.cache", [], [("c", 60)]), ("/Users/me/Downloads", [], [("d", 1000)])], 50)
+    assert told(page(move t, 2_000, 2_000 - 1_062).advised()) == "Start here 0, App caches 60, Downloads 1000, Node.js packages 2"
+    let t = pretend([("", ["Users"], [("x", 5)])], 50)
+    assert told(page(move t, 100, 50).advised()) == "macOS itself and what is closed 45" && nothing().advised().is_empty()
+}
+test "another disk: what is on it is one's own, but for macOS, backups and hidden folders; it has its own Trash" {
+    let t = pretend_at("/Volumes/Stick", [("", ["Films", "System", "2026-12-30.backup", ".Spotlight-V100", "Users", "Photos.photoslibrary"], [("loose.zip", 50)]), ("/Films", [], [("a.mov", 400)]), ("/System", [], [("s", 30)]), ("/2026-12-30.backup", [], [("b", 200)]),
+        ("/.Spotlight-V100", [], [("i", 7)]), ("/Users", ["you"], []), ("/Users/you", ["Library"], [("c.txt", 9)]), ("/Users/you/Library", ["Caches"], []), ("/Users/you/Library/Caches", [], [("k", 20)]), ("/Photos.photoslibrary", [], [("p", 90)])], 50)
+    let p = page(move t, 1_000, 100)
+    adds_up(p)
+    assert std.text.join(p.files.map { f => text(f.path) }, " ") == "/Volumes/Stick/Films/a.mov /Volumes/Stick/loose.zip /Volumes/Stick/Users/you/c.txt"
+    assert p.sums == [20, 0, 549, 331, 100] && told(p.advised()) == "Start here 0, App caches 20"
+    p.gone(1, "/Users/me")
+    adds_up(p)
+    assert p.sums == [20, 50, 499, 331, 100] && told(p.steps()) == "Trash 50, App caches 20" && p.path_of(p.steps()[0]) == "/Volumes/Stick/.Trashes"
+    p.gone(0, "/Users/me")
+    adds_up(p)
+    assert p.sums[1] == 450 && told(p.steps()) == "Trash 450, App caches 20"
 }

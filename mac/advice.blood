@@ -6,7 +6,7 @@ namespace mac
 /// Of two places, one in the other, the inner one counts. `part`: Safe, Check, or System for what is macOS' own.
 pub struct Rule { title: str, icon: str, part: core.Part, places: Vec<str> = [], what: str, safe: str, how: Vec<str> = [] }
 pub fn rules() -> Vec<Rule> { [
-    Rule { title: "Trash", icon: "trash", part: .Check, places: [".Trash"], what: "Files you threw away. They take up space until the Trash is emptied.", safe: "Emptying cannot be undone, so look through it first.", how: ["Open the Trash in the Dock and look for anything you still need.", "Choose Empty at the top of its window."] }
+    Rule { title: "Trash", icon: "trash", part: .Check, places: [".Trash", "/.Trashes"], what: "Files you threw away. They take up space until the Trash is emptied.", safe: "Emptying cannot be undone, so look through it first.", how: ["Open the Trash in the Dock and look for anything you still need.", "Choose Empty at the top of its window."] }
     Rule { title: "Downloads", icon: "arrow.down.circle", part: .Check, places: ["Downloads"], what: "What browsers and other apps saved here.", safe: "Only you can tell what you still need.", how: ["Open the folder and sort it by size.", "Move what you do not need to the Trash, and empty it."] }
     Rule { title: "App caches", icon: "square.stack.3d.up", part: .Safe, places: ["Library/Caches", ".cache"], what: "Copies that apps keep to work faster.", safe: "Apps make them again, and may be slower at first. macOS clears some by itself when space runs low.", how: ["Quit the app that a folder belongs to.", "Move that folder to the Trash, not the whole Caches folder."] }
     Rule { title: "Browser caches", icon: "globe", part: .Safe, places: ["Library/Caches/Google", "Library/Caches/com.apple.Safari", "Library/Caches/Firefox", "Library/Caches/Microsoft Edge", "Library/Caches/BraveSoftware", "Library/Caches/Arc"], what: "Copies of pages and pictures from websites.", safe: "Safe. Pages load a little slower the next time. Bookmarks and passwords are kept elsewhere.", how: ["Chrome: Delete browsing data, and there only Cached images and files.", "Firefox: in Settings, Privacy & Security, clear only Temporary cached files and pages.", "Safari: in the Develop menu, Empty Caches. Settings, Advanced shows that menu."] }
@@ -69,12 +69,34 @@ pub fn Page.steps(p: Page) -> Vec<Row> {
         size[k] += n.own + n.small
         if k != 0 && p.starts[i] && n.size >= most[k] { most[k] = n.size; where_[k] = i.to_u32() }
     }
-    size[all.len()] = p.rest()
+    if !p.other() { size[all.len()] = p.rest() }
     for k in 0..all.len() {
         if size[k + 1] == 0 { continue }
         let r = all[k]
         let path = if r.places.is_empty() { "" } else { core.plain(path_of(p.tree.nodes, where_[k + 1])) }
         put_row(mut out, Row { kind: STEP, id: k.to_u32(), size: size[k + 1], files: r.part.nth(), name: r.title.clone(), note: match r.part { .Safe => "Safe to clear", .Check => "Check first", _ => "Leave to macOS" }, path })
     }
+    out
+}
+/// The same with the best three to start with on top, and a heading over each group. They are picked as on Windows
+/// (core.best): safe ones first, unless they are tiny beside the biggest (less than a twentieth), then those to check.
+pub fn Page.advised(p: Page) -> Vec<Row> {
+    let all = p.steps()
+    let most: u64 = 0
+    for r in all { if r.files != 3 && r.size > most { most = r.size } }
+    let first: Vec<Row> = []
+    while first.len() < 3 {
+        let (one, least) = (0u64, 3u32)
+        for n in 0..all.len() {
+            let class: u32 = if all[n].files == 3 { 3 } else if all[n].files == 1 { 1 } else if all[n].size >= most / 20 { 0 } else { 2 }
+            if class < least { least = class; one = n }          // the biggest stand first already
+        }
+        if least == 3 { break }
+        first.push(all.remove(one) catch { _ => break })
+    }
+    if first.is_empty() { return all }
+    let out: Vec<Row> = [Row { kind: GROUP, files: 9, name: "Start here" }]
+    out.append_move(move first)
+    if !all.is_empty() { out.push(Row { kind: GROUP, files: 9, name: "What else takes space" }); out.append_move(move all) }
     out
 }

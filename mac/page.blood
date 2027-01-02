@@ -1,8 +1,9 @@
 /// What the window shows: whose each folder is, the sums of the five parts, and the biggest files of one's own.
 namespace mac
 
-/// Where a folder is: the top of the disk, Users, somebody's home, their Library, or somewhere in a part.
-@derive(Copy, Eq) pub enum At { Top, Users, Home, Library, In { p: core.Part } }
+/// Where a folder is: the top of the disk that macOS starts from, the top of another disk, Users, somebody's home,
+/// their Library, or somewhere in a part.
+@derive(Copy, Eq) pub enum At { Top, Disk, Users, Home, Library, In { p: core.Part } }
 /// `offer`: files directly in it may be listed for the Trash. Not those of macOS, of apps, in hidden folders, or in a
 /// package, which looks like one file but falls apart without its pieces.
 @derive(Copy, Eq) pub struct Place { at: At, offer: bool }
@@ -11,10 +12,18 @@ fn package(name: Vec<u16>) -> bool {
     false
 }
 fn is(name: Vec<u16>, n: str) -> bool { core.same(name, core.wide(n)) }
+/// The top of the disk at this path. What lies on another disk is somebody's own, unless it has the name of something of macOS.
+fn top(root: Vec<u16>) -> Place { if std.text.starts_with(core.plain(root), "/Volumes/") { Place { at: .Disk, offer: true } } else { Place { at: .Top, offer: false } } }
+/// Folders of macOS at the top of another disk, and backups of Time Machine.
+fn of_macos(name: Vec<u16>) -> bool {
+    for p in ["System", "Library", "Applications", "private", "usr", "bin", "sbin", "opt", "cores", "Backups.backupdb", "*.backup", "*.backupbundle", "*.previous", "*.interrupted", "*.inprogress"] { if core.like(name, p) { return true } }
+    false
+}
 fn into(up: Place, name: Vec<u16>) -> Place {
     let hidden = !name.is_empty() && name[0] == 46
     let at: At = match up.at {
         .Top => if is(name, "Users") { At.Users } else { At.In { p: .System } }
+        .Disk => if is(name, "Users") { At.Users } else if is(name, ".Trashes") { At.In { p: .Check } } else if hidden || of_macos(name) { At.In { p: .System } } else { At.In { p: .Yours } }
         .Users => if is(name, "Shared") { At.In { p: .Yours } } else { At.Home }
         .Home => if is(name, "Library") { At.Library } else if is(name, "Downloads") || is(name, ".Trash") { At.In { p: .Check } } else if is(name, ".cache") { At.In { p: .Safe } } else if hidden || is(name, "Applications") { At.In { p: .System } } else { At.In { p: .Yours } }
         .Library => if is(name, "Caches") { At.In { p: .Safe } } else if is(name, "Mobile Documents") || is(name, "CloudStorage") { At.In { p: .Yours } } else { At.In { p: .System } }
@@ -25,11 +34,11 @@ fn into(up: Place, name: Vec<u16>) -> Place {
     Place { at, offer: may && mine && !hidden && !package(name) }
 }
 pub fn place_of(nodes: Vec<core.Node>, id: u32) -> Place {
-    let p = Place { at: .Top, offer: false }
+    let p = top(nodes[0].name)
     for n in line_of(nodes, id) { if n != 0 { p = into(p, nodes[n.to_u64()].name) } }
     p
 }
-fn part(at: At) -> core.Part { match at { .Home => .Yours, .In { p } => p, _ => .System } }
+fn part(at: At) -> core.Part { match at { .Home | .Disk => .Yours, .In { p } => p, _ => .System } }
 
 /// `sums`: bytes of each part, in core's order; they add up to the disk.
 /// `root`: how long the path of the disk is. `places`: where each folder of the tree is. `rule`: the advice that it
@@ -45,7 +54,7 @@ pub fn page(move t: core.Tree, total: u64, free: u64) -> Page {
     let starts: Vec<bool> = []
     for i in 0..t.nodes.len() {
         let n = t.nodes[i]
-        let p = if i == 0 { Place { at: .Top, offer: false } } else { into(places[n.up.to_u64()], n.name) }          // parents come first
+        let p = if i == 0 { top(n.name) } else { into(places[n.up.to_u64()], n.name) }          // parents come first
         starts.push(rule[i] != 0)
         if rule[i] != 0 { p.at = At.In { p: all[rule[i].to_u64() - 1].part } } else if i != 0 { rule[i] = rule[n.up.to_u64()] }
         places.push(p)
@@ -64,7 +73,7 @@ pub fn page(move t: core.Tree, total: u64, free: u64) -> Page {
     for f in big { if out.part_of(f) != .Safe { out.files.push(f.clone()) } }          // what programs download again is no file of one's own
     out
 }
-/// File `n` is in the Trash now, which counts under "Check first" until it is emptied. `home`: whose Trash.
+/// File `n` is in the Trash now, which counts under "Check first" until it is emptied. `home`: whose Trash; another disk has its own.
 pub fn Page.gone(mut p: Page, n: u64, home: str) {
     if n >= p.files.len() { return }
     let f = p.files.remove(n) catch { _ => return }

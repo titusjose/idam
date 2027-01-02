@@ -12,6 +12,10 @@ sums() { (cd "$D" && find . -type f -not -name .DS_Store -not -path './Users/tes
 read -r FILES BYTES < <(find "$D" -type f -exec stat -f '%i %b' {} + 2>/dev/null | sort -u | awk '{n++; b += $2 * 512} END {print n, b}')
 HOME_BYTES=$(find "$D/Users/tester" -type f -exec stat -f '%i %b' {} + 2>/dev/null | sort -u | awk '{b += $2 * 512} END {print b}')
 sums > "$T/before" 2>/dev/null
+# a second disk, in a file: with what may be listed for the Trash, and what may not
+hdiutil create -quiet -size 80m -fs APFS -volname "Idam test" "$T/other.dmg" && hdiutil attach -quiet "$T/other.dmg" || wrong "no second disk"
+trap 'hdiutil detach -quiet -force "/Volumes/Idam test" 2>/dev/null' EXIT
+(cd "/Volumes/Idam test" && touch .practice && mkdir Films 2027-01-01.backup Photos.photoslibrary .hidden && for f in 4000:"Films/Long film.mov" 2500:loose.zip 1500:2027-01-01.backup/old 1200:Photos.photoslibrary/p 1100:.hidden/h; do dd if=/dev/urandom of="${f#*:}" bs=1024 count="${f%%:*}" 2>/dev/null; done)
 "$OUT/drive" --practice "$D" --out "$PICS" > "$T/log" 2>&1 || wrong "the window"
 cat "$T/log"
 grep -q "^found $FILES files $BYTES bytes 1 closed" "$T/log" && echo "ok     find counts the same: $FILES files, $BYTES bytes" || wrong "find counts $FILES files, $BYTES bytes, 1 closed folder"
