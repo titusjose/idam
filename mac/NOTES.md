@@ -44,6 +44,9 @@ The places and commands in `advice.blood` were compared with each program's docu
 - The folders in Library/Caches of Safari, Edge, Brave and Arc, and Yarn 1's. They are caches by their place.
 - How to delete a model in LM Studio, and its older folder `.cache/lm-studio`. Both stay "Check first".
 
+## When a run fails without a log
+"The job was not acquired by Runner" means that GitHub had no Mac free for 15 minutes; nothing was built or tested. Start it again on GitHub with Re-run jobs, or with the next push. While a run only waits, it says "in progress" too: look at its steps before taking it for a test that hangs.
+
 ## Limits known
 - One reader. Windows' Idam has 8; measure before adding any.
 - Paths over 1,024 bytes are not opened; such folders count as closed.
