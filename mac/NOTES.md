@@ -1,6 +1,6 @@
 # Idam for the Mac: a trial
 
-On the branch `macos` only, apart from the Windows app. Scans the disk, shows the ring, shows folders, parts and how the sum is made up, and moves ticked files to the Trash after a question. Clear Space names the best three to start with and gives advice, but deletes nothing. Other disks can be chosen. No release.
+On the branch `macos` only, apart from the Windows app. Scans the disk, shows the ring, shows folders, parts and how the sum is made up, and moves ticked files to the Trash after a question. Clear Space names the best three to start with and gives advice, but deletes nothing. Other disks can be chosen. Published as a trial only, as a pre-release.
 
 | File | What |
 |---|---|
@@ -36,7 +36,9 @@ On the branch `macos` only, apart from the Windows app. Scans the disk, shows th
 Blood 0.0.26 compiles for `macos-arm64` on Windows, but stops at Apple's `libtool`; linking and AppKit need a Mac. So GitHub's Mac builds and tests, and Windows checks the Blood part.
 
 ## Trying it on a Mac
-Each run that passes keeps `Idam-mac-trial.zip` for 90 days: on GitHub under Actions, Mac trial, the newest run with a green tick, at the bottom under Artifacts. GitHub asks for a sign-in there. `try.txt`, in the zip, says how to open the app. It is no release.
+Each run that passes keeps `Idam-mac-trial.zip` for 90 days: on GitHub under Actions, Mac trial, the newest run with a green tick, at the bottom under Artifacts. GitHub asks for a sign-in there. `try.txt`, in the zip, says how to open the app.
+
+A tag `mac-trial-N` on this branch makes a pre-release of it (text: `release.md`), once all tests pass; each push goes through the same steps without that one. Ask the owner before each tag. The page about it is `docs/mac.html` on `main`; its download link names the tag.
 
 ## Advice: what no document confirms
 The places and commands in `advice.blood` were compared with each program's documentation or source on 2027-01-02. Not found there:

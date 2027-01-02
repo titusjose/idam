@@ -15,6 +15,6 @@ What it does
 - Clear Space names the best three to start with. It gives advice and deletes nothing.
 - It sends nothing anywhere.
 
-Please tell us: does it open, how long does the scan take, do the sizes look right, does anything look odd?
+Please tell us, on https://github.com/titusjose/idam/issues: does it open, how long does the scan take, do the sizes look right, does anything look odd?
 
 To remove it, move Idam to the Trash.

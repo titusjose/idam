@@ -1,18 +1,23 @@
 # The Mac trial: builds Idam.app and tests it in made-up disks, on GitHub's Mac with an Apple chip. Runs for the branch
-# macos only. Keeps pictures, figures and, if all is right, the app for people who try it; makes no release, and does not touch the home page.
+# macos, and for tags such as mac-trial-1. Keeps pictures, figures and, if all is right, the app for people who try it.
+# A tag also makes a pre-release, so the Windows app stays the latest one. A push to the branch goes through the same steps
+# but for the last one. Does not touch the home page.
 name: Mac trial
 on:
   push:
     branches: [macos]
+    tags: ['mac-trial-*']
 permissions:
   contents: read
 concurrency:
-  group: macos
+  group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   mac:
     runs-on: macos-15
     timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v7
       - name: Blood
@@ -44,7 +49,10 @@ jobs:
         if: success() || failure()
         run: bash mac/commands.sh
       - name: Pack the app
-        run: bash mac/pack.sh
+        id: pack
+        run: |
+          bash mac/pack.sh
+          echo "sha256=$(shasum -a 256 build/mac/Idam-mac-trial.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # a zip of its own: the one that GitHub makes would lose the right to run
       - uses: actions/upload-artifact@v7
         with:
@@ -57,3 +65,35 @@ jobs:
           name: mac-pictures
           path: build/mac/pictures
           if-no-files-found: warn
+
+  release:
+    needs: mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA256: ${{ needs.mac.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Idam-mac-trial.zip
+          path: out
+          skip-decompress: true
+      - name: The zip is the one that was tested
+        run: |
+          cd out
+          ls -l
+          echo "$SHA256  Idam-mac-trial.zip" | tee Idam-mac-trial.zip.sha256 | sha256sum -c -
+          unzip -l Idam-mac-trial.zip | grep -q 'Idam trial/Idam.app/Contents/MacOS/idam$'
+      - name: Notes
+        run: |
+          printf '\nSHA-256 of the zip: `%s`\n' "$SHA256" | cat mac/release.md - > notes.md
+          cat notes.md
+      - name: Pre-release
+        if: startsWith(github.ref, 'refs/tags/mac-trial-')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" out/Idam-mac-trial.zip out/Idam-mac-trial.zip.sha256 --verify-tag --prerelease --latest=false --title "Idam for the Mac, trial ${TAG#mac-trial-}" --notes-file notes.md
