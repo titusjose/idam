@@ -19,6 +19,8 @@ static uint64_t lines;                                 // of the view, but for F
 static uint64_t total, space_free, files, bytes, closed;    // what the scan has found so far
 
 static NSColor *ink(uint32_t c) { return [NSColor colorWithSRGBRed:(c >> 16 & 255) / 255.0 green:(c >> 8 & 255) / 255.0 blue:(c & 255) / 255.0 alpha:(c >> 24) / 255.0]; }
+/// Apple's own colours for the parts: they follow light, dark and "Increase contrast" by themselves.
+static NSColor *part_ink(uint64_t n) { return @[NSColor.systemGreenColor, NSColor.systemOrangeColor, NSColor.systemBlueColor, NSColor.systemPurpleColor, NSColor.tertiaryLabelColor][n]; }
 static NSString *amount(uint64_t n) { return [NSByteCountFormatter stringFromByteCount:(long long)n countStyle:NSByteCountFormatterCountStyleFile]; }
 static NSString *count(uint64_t n) { return [NSNumberFormatter localizedStringFromNumber:@(n) numberStyle:NSNumberFormatterDecimalStyle]; }
 static NSString *of_files(uint64_t n) { return [count(n) stringByAppendingString:n == 1 ? @" file" : @" files"]; }
@@ -63,18 +65,21 @@ enum { R = 92, HOLE = 60, LINE = 40 };
     int dark = [[self.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
     double top = self.safeAreaInsets.top + 8, mid = NSMidX(self.bounds), left = 24, right = NSMaxX(self.bounds) - 24;
     uint8_t row[64];
+    uint64_t wide = 0;
+    for (uint64_t j = 0; j < 9; j++) for (uint64_t i = 0, n = idam_logo(j, row, sizeof row); i < n; i++) if (idam_logo_ink(row[i], dark) && i >= wide) wide = i + 1;
+    double start = round(mid - wide * 5.0 / 2);            // the logo stands over the middle of the ring
     for (uint64_t j = 0; j < 9; j++) {
         uint64_t n = idam_logo(j, row, sizeof row);
         for (uint64_t i = 0; i < n; i++) {
             uint32_t c = idam_logo_ink(row[i], dark);
             if (!c) continue;
             [ink(c) setFill];
-            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(left + i * 5.0, top + j * 5.0, 4.35, 4.35) xRadius:0.65 yRadius:0.65] fill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(start + i * 5.0, top + j * 5.0, 4.35, 4.35) xRadius:0.65 yRadius:0.65] fill];
         }
     }
     double y = [self middle], r = R, hole = HOLE, gap = 1.5;
     int shown = ready && view == PART ? (int)at : -1;      // the others step back
-    if (!ready) { [ink(idam_ink(4, dark)) setFill]; NSBezierPath *p = [NSBezierPath bezierPath]; [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:r startAngle:0 endAngle:360]; [p closePath]; [p moveToPoint:NSMakePoint(mid + hole, y)]; [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:hole startAngle:360 endAngle:0 clockwise:YES]; [p closePath]; p.windingRule = NSWindingRuleEvenOdd; [p fill]; }
+    if (!ready) { [part_ink(4) setFill]; NSBezierPath *p = [NSBezierPath bezierPath]; [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:r startAngle:0 endAngle:360]; [p closePath]; [p moveToPoint:NSMakePoint(mid + hole, y)]; [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:hole startAngle:360 endAngle:0 clockwise:YES]; [p closePath]; p.windingRule = NSWindingRuleEvenOdd; [p fill]; }
     for (uint64_t n = 0; ready && n < 5; n++) {
         double from = 0, to = 0;
         if (!idam_part(handle, n, &from, &to)) continue;
@@ -85,7 +90,7 @@ enum { R = 92, HOLE = 60, LINE = 40 };
         [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:r startAngle:a + o endAngle:b - o clockwise:NO];
         [p appendBezierPathWithArcWithCenter:NSMakePoint(mid, y) radius:hole startAngle:b - i endAngle:a + i clockwise:YES];
         [p closePath];
-        [(shown >= 0 && shown != (int)n && n != 4 ? [ink(idam_ink(n, dark)) colorWithAlphaComponent:0.35] : ink(idam_ink(n, dark))) setFill];
+        [(shown >= 0 && shown != (int)n && n != 4 ? [part_ink(n) colorWithAlphaComponent:0.35] : part_ink(n)) setFill];
         [p fill];
     }
     NSFont *small = [NSFont systemFontOfSize:NSFont.smallSystemFontSize], *body = [NSFont systemFontOfSize:NSFont.systemFontSize];
@@ -97,7 +102,7 @@ enum { R = 92, HOLE = 60, LINE = 40 };
     for (uint64_t n = 0; n < 5; n++, y += LINE) {
         double a, b;
         if (shown == (int)n) { [NSColor.quaternaryLabelColor setFill]; [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(left - 8, y - 4, right - left + 16, LINE) xRadius:6 yRadius:6] fill]; }
-        [ink(idam_ink(n, dark)) setFill];
+        [part_ink(n) setFill];
         [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(left, y + 3, 11, 11) xRadius:3 yRadius:3] fill];
         say(part_text(n, 0), left + 20, y, -1, body, NSColor.labelColor);
         say(part_text(n, 1), left + 20, y + 17, -1, small, NSColor.secondaryLabelColor);

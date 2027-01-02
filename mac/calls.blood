@@ -29,8 +29,7 @@ struct All { scan: mac.Scan, page: mac.Page, rows: Vec<mac.Row> = [] }
     to = b
     size
 }
-/// Colours as 0xAARRGGBB: of part `n`, and of a block of the logo.
-@export("idam_ink") pub fn ink(n: u64, dark: i32) -> u32 { core.Theme.new(dark != 0, 0).part(core.part_at(n)) }
+/// Colour of a block of the logo, as 0xAARRGGBB.
 @export("idam_logo_ink") pub fn logo_ink(block: u32, dark: i32) -> u32 { mac.logo_ink(block.to_u8(), dark != 0) }
 
 /// The functions below write text and return its length, 0 when there is none or no room for it.
