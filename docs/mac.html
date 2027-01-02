@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idam for the Mac: a trial</title>
+<meta name="description" content="A trial of Idam for Macs with an Apple chip: shows what fills a disk and gives advice on what can be cleared.">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="note.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="index.html"><picture><source srcset="img/idam-dark.svg" media="(prefers-color-scheme: dark)"><img src="img/idam-light.svg" width="577" height="177" alt=""></picture>Idam</a>
+  <nav aria-label="Pages"><a href="index.html">Home</a> <a href="guide.html">User guide</a> <a href="faq.html">FAQ</a> <a href="https://github.com/titusjose/idam">Source</a></nav>
+</div></header>
+<main>
+<div class="hero"><div class="in">
+  <div>
+    <img class="big" src="img/idam-dark.svg" width="577" height="177" alt="Idam">
+    <h1>Idam for the Mac, as a trial.</h1>
+    <p class="lead">See what fills a disk, and what can be cleared. A small native Mac app, for trying out.</p>
+    <a class="get" href="https://github.com/titusjose/idam/releases/download/mac-trial-1/Idam-mac-trial.zip">Download trial zip</a>
+    <p class="small">169 KB, for Macs with an Apple chip (M1 or later) and macOS 15 or later.<br>Free, <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>.<br>macOS will warn at the first start: <a href="#open">what to do</a>.</p>
+  </div>
+  <picture><source srcset="img/mac-dark-clear.png" media="(prefers-color-scheme: dark)"><img src="img/mac-light-clear.png" width="940" height="580" alt="Idam on a Mac: a ring with five parts of the disk on the left, and a list of what can be cleared on the right, with the best three to start with on top"></picture>
+</div></div>
+
+<section><div class="in two mid">
+  <div>
+    <h2>Nobody has tried it on a real Mac yet</h2>
+    <p>Idam was built and tested on GitHub's Macs only, and only with made-up files. You may be the first to run it on a disk that is really in use.</p>
+  </div>
+  <div>
+    <p>So please keep a backup, and do not use <b>Move to Trash</b> on files that you need. Looking changes nothing.</p>
+    <p><a href="#tell">What we would like to know</a></p>
+  </div>
+</div></section>
+
+<section class="pale"><div class="in">
+  <h2>How little it takes</h2>
+  <dl class="figures">
+    <div><dt>the download</dt><dd>169 KB</dd></div>
+    <div><dt>the app, unpacked</dt><dd>387 KB</dd></div>
+    <div><dt>of memory when opened</dt><dd>15 MB</dd></div>
+    <div><dt>to scan 40,000 small files</dt><dd>0.2 s</dd></div>
+  </dl>
+  <p class="note">Measured on GitHub's Macs, in made-up folders. A real disk has far more files and will take longer.</p>
+</div></section>
+
+<section><div class="in two mid">
+  <div>
+    <h2>See where the space went</h2>
+    <p>The ring splits the disk into what is safe to clear, what to check first, your files, macOS and apps, and free space. Click a slice to see what is in it.</p>
+    <p>Other views list the folders and the biggest files, and explain the space that no file seems to use. You can choose another disk, such as a USB stick, at the bottom left.</p>
+  </div>
+  <picture><source srcset="img/mac-dark-folders.png" media="(prefers-color-scheme: dark)"><img src="img/mac-light-folders.png" width="940" height="580" alt="The Folders view on a Mac: folders with their share of the disk, number of files and size" loading="lazy"></picture>
+</div></section>
+
+<section class="pale"><div class="in two mid">
+  <picture><source srcset="img/mac-dark-confirm.png" media="(prefers-color-scheme: dark)"><img src="img/mac-light-confirm.png" width="940" height="580" alt="The question before two ticked files go to the Trash, with Cancel and Move to Trash" loading="lazy"></picture>
+  <div>
+    <h2>It clears nothing by itself</h2>
+    <p><b>Clear Space</b> gives advice: what something is, whether it is safe to clear, and how to do it yourself. It names the best three things to start with. There are no buttons that clear them, unlike in Idam for Windows.</p>
+    <p>One thing can change files: in <b>Biggest Files</b> you can tick files of your own and move them to the Trash. Idam asks first, and you can take them out of the Trash again until you empty it.</p>
+  </div>
+</div></section>
+
+<section><div class="in"><div class="text">
+  <h2 id="open">Open it the first time</h2>
+  <p>The trial is not signed with Apple, so macOS refuses to open it until you allow it. Apple describes these steps under <a href="https://support.apple.com/guide/mac-help/mh40616/mac">Open a Mac app from an unknown developer</a>.</p>
+  <ol>
+    <li>Open <code>Idam-mac-trial.zip</code>, and then <b>Idam</b> in the folder that appears. macOS says that it cannot check the app. Choose <b>Done</b>.</li>
+    <li>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, and scroll down to <b>Security</b>.</li>
+    <li>Choose <b>Open Anyway</b>. The button is there for about an hour after you tried to open the app. Then enter your password.</li>
+  </ol>
+  <p>If you would rather not do that, do not open it. That is a fair choice with any unsigned app. The <a href="https://github.com/titusjose/idam/tree/macos/mac">source</a> is public.</p>
+  <h3>What macOS may ask</h3>
+  <p>Nothing is read until you press <b>Scan</b>. macOS may then ask about Desktop, Documents, Downloads and other disks. You can refuse: those folders then count as closed. Nothing that Idam finds is sent anywhere; it has no network code.</p>
+  <h3>To remove it</h3>
+  <p>Move Idam to the Trash.</p>
+
+  <h2 id="tell" style="margin-top:3rem">Tell us how it went</h2>
+  <p>Write on the <a href="https://github.com/titusjose/idam/issues">issues page</a> of the project, also when all went well. You need a GitHub account for that. Helpful to know:</p>
+  <ul>
+    <li>which Mac and which version of macOS</li>
+    <li>whether it opened, and what macOS asked</li>
+    <li>how long the scan took, and for how many files</li>
+    <li>whether the sizes look right beside those in the Finder</li>
+    <li>whether the arrow keys and VoiceOver work in the list on the left</li>
+    <li>anything that looks odd</li>
+  </ul>
+  <p>The issues page is public, and pictures of a real disk can show private names. Check them first.</p>
+
+  <h2 style="margin-top:3rem">What is not there yet</h2>
+  <ul>
+    <li>Buttons that clear things. They wait until Idam has been tried on real Macs.</li>
+    <li>Disks in the network.</li>
+    <li>Macs with an Intel chip, and macOS 14 or earlier.</li>
+  </ul>
+  <p>On a PC? There is <a href="index.html">Idam for Windows 11</a>.</p>
+</div></div></section>
+</main>
+<footer><div class="in">
+  <p class="from">From <img src="img/tituslabs-reversed.svg" width="152" height="20" alt="TITUSLabs"></p>
+  <p>Copyright (c) 2026 TITUSLabs. <a href="https://github.com/titusjose/idam/blob/main/LICENSE">MIT License</a>. Idam for the Mac, trial.</p>
+</div></footer>
+</body>
+</html>
